@@ -1,0 +1,23 @@
+# 本地运行与个人数据（不进入部署仓库）
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# 用户创建的研究项目与本地输出
+configs/topics/
+configs/active_protocol.txt
+projects/
+outputs/
+data/
+legacy/
+
+# 密钥与临时文件
+.streamlit/secrets.toml
+.env
+*.zip
+*.log
+.DS_Store
+Thumbs.db

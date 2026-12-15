@@ -1,0 +1,15 @@
+model_version: v1.0
+models:
+- id: baseline_twoway_fe
+  description: 预设基线：AI 注意力密度对省级经济社会变量的双向固定效应面板模型
+  outcome: attention_per_10k
+  predictors:
+  - gdp_per_capita
+  - rd_intensity
+  - fiscal_per_capita
+  fixed_effects:
+  - province
+  - year
+  cluster: province
+  status: waiting_external_data
+  note: 变量名需与外部数据列名一致；不根据显著性自动增删变量或模型；结果只作统计关联解释

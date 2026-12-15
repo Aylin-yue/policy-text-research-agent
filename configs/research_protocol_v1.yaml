@@ -1,0 +1,123 @@
+protocol_version: v1.0
+protocol_name: 政策文本数据生产与分析协议 v1
+created_at: '2026-12-15'
+research_scope:
+  year_start: 2015
+  year_end: 2025
+  province_count: 31
+  provinces:
+  - 北京市
+  - 天津市
+  - 河北省
+  - 山西省
+  - 内蒙古自治区
+  - 辽宁省
+  - 吉林省
+  - 黑龙江省
+  - 上海市
+  - 江苏省
+  - 浙江省
+  - 安徽省
+  - 福建省
+  - 江西省
+  - 山东省
+  - 河南省
+  - 湖北省
+  - 湖南省
+  - 广东省
+  - 广西壮族自治区
+  - 海南省
+  - 重庆市
+  - 四川省
+  - 贵州省
+  - 云南省
+  - 西藏自治区
+  - 陕西省
+  - 甘肃省
+  - 青海省
+  - 宁夏回族自治区
+  - 新疆维吾尔自治区
+  central_region: 国务院
+topic:
+  name: 地方政府 AI 政策注意力
+  definition: 以 AI 核心关键词衡量政府工作报告对 AI 议题的表述密度；测的是文本表述强度，不代表政策绩效或因果效应
+  dictionary_source: legacy/topics/ai_policy.json -> boundaries['窄']（沿用旧项目窄边界词典，不擅自扩词）
+keywords:
+- 人工智能+
+- 新一代人工智能
+- 生成式人工智能
+- 人工智能
+- 大模型
+- 生成式AI
+- ChatGPT
+- 深度学习
+- 机器学习
+- 智能算力
+- 算力
+- 算法
+- 智能芯片
+- AI芯片
+- 类脑智能
+cleaning:
+  remove_yaml_front_matter: true
+  remove_code_fences: true
+  remove_markdown_links_images: true
+  remove_urls: true
+  remove_html_tags: true
+  remove_markdown_symbols: true
+  remove_bullet_markers: true
+  collapse_whitespace: remove_all
+  fullwidth_normalization: NFKC (matching only)
+  case_insensitive_matching: true
+  effective_char_rule: 清洗后文本中 Unicode 字母、汉字、数字字符（str.isalnum）的数量；不计标点、空白、Markdown
+    符号、URL、HTML 标签
+matching:
+  method: longest_match_regex
+  overlap_policy: longest_match_single_count
+  counts: 非重叠命中次数
+  fullwidth_normalization: NFKC
+  case_insensitive: true
+sentences:
+  delimiters:
+  - 。
+  - ！
+  - ？
+  - ；
+  - ;
+  - '!'
+  - '?'
+  keep_nonempty: true
+metrics:
+  primary:
+    name: attention_per_10k
+    formula: keyword_hits / effective_char_count * 10000
+    rounding: 4
+  supplementary:
+    keyword_hits: 关键词命中总次数（最长匹配、非重叠）
+    mentioned: 1 if keyword_hits > 0 else 0
+    sentence_count: 切分后的非空句子数
+    topic_sentence_count: 命中至少一个关键词的句子数
+    topic_sentence_share: topic_sentence_count / sentence_count
+ingest:
+  corpus_dir: ../数据处理/reports
+  file_patterns:
+  - '*.md'
+  - '*.txt'
+  - '*.docx'
+  min_effective_chars: 100
+  expected_regions: 31 个省级单位 + 国务院（国务院单独保存，不进入省级面板）
+  exclude_central_from_province_panel: true
+external_data:
+  dir: data/external
+  required_columns:
+  - province
+  - year
+  file_patterns:
+  - '*.csv'
+  - '*.xlsx'
+  merge_keys:
+  - province
+  - year
+outputs:
+  processed_dir: data/processed
+  outputs_dir: outputs
