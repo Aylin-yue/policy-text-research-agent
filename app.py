@@ -788,10 +788,15 @@ def render_workspace():
     ready = read_csv(PROCESSED / "analysis_ready_panel.csv")
     run_log = agent.read_run_log()
 
-    tabs = st.tabs(["研究结果", "语料检查", "文本测量", "外部数据", "差异分析", "原文证据", "设置与导出"])
+    page_options = ["研究结果", "语料检查", "文本测量", "外部数据", "差异分析", "原文证据", "设置与导出"]
+    wpage = st.pills("项目页面", page_options, default="研究结果", selection_mode="single",
+                     key=f"workspace_page_{project_key}")
+    if isinstance(wpage, list):
+        wpage = wpage[0] if wpage else "研究结果"
+    wpage = wpage or "研究结果"
 
     # ================= 研究结果 =================
-    with tabs[0]:
+    if wpage == "研究结果":
         rdata = reporting.prepare_report_data(protocol, ROOT)
         if not rdata["ready"]:
             st.info("还没有可展示的结果。请按顺序完成：语料检查 → 文本测量 → 外部数据（可选） → 差异分析（可选）。")
@@ -1030,7 +1035,7 @@ def render_workspace():
                                             st.markdown(f"  > {s}")
 
     # ================= 语料检查 =================
-    with tabs[1]:
+    if wpage == "语料检查":
         st.subheader("语料检查")
         st.caption("检查文本识别、重复、缺失和异常。")
         if st.button("运行语料检查", type="primary", key="btn_ingest"):
@@ -1064,7 +1069,7 @@ def render_workspace():
                 st.markdown(report)
 
     # ================= 文本测量 =================
-    with tabs[2]:
+    if wpage == "文本测量":
         st.subheader("文本测量")
         st.caption("按关键词计算每万字密度、是否提及和议题句占比。")
         if st.button("运行文本测量", type="primary", key="btn_metrics"):
@@ -1096,7 +1101,7 @@ def render_workspace():
             st.info("尚未生成测量结果，请先完成语料检查。")
 
     # ================= 外部数据 =================
-    with tabs[3]:
+    if wpage == "外部数据":
         st.subheader("外部数据")
         ext_dir = ROOT / protocol["external_data"]["dir"]
         st.caption("导入 GDP、财政、研发等地区—年份数据并融合。")
@@ -1139,7 +1144,7 @@ def render_workspace():
                 st.markdown(ext_report)
 
     # ================= 差异分析 =================
-    with tabs[4]:
+    if wpage == "差异分析":
         st.subheader("差异分析")
         st.caption("分析外部变量与密度是否相关；相关按年分别计算，回归控制地区和年份差异；结果只作统计关联。")
         if ready is None or not len(ready):
@@ -1215,7 +1220,7 @@ def render_workspace():
                 render_result_card(ai_text, "result_card_ai", "解读草稿（AI 生成，供参考）")
 
     # ================= 原文证据 =================
-    with tabs[5]:
+    if wpage == "原文证据":
         st.subheader("原文证据")
         st.caption("查看指标背后的原文句子和计算过程。")
         if evidence is None or not len(evidence):
@@ -1268,7 +1273,7 @@ def render_workspace():
                         st.caption("该关键词命中句子较多，仅展示前 3 句。")
 
     # ================= 设置与导出 =================
-    with tabs[6]:
+    if wpage == "设置与导出":
         st.subheader("运行全部流程")
         st.caption("按顺序执行：语料检查 → 文本测量 → 外部数据 → 差异分析 → 导出。")
         if st.button("运行全部流程", type="primary", key="btn_run_all"):
