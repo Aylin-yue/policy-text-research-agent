@@ -110,125 +110,127 @@ st.set_page_config(page_title="政策文本研究 Agent", layout="wide")
 st.markdown("""
 <style>
 :root {
-    --pa-bg: #f4f6fb; --pa-card: #ffffff; --pa-ink: #0f172a; --pa-text: #334155;
-    --pa-muted: #64748b; --pa-line: #e2e8f0; --pa-primary: #2563eb; --pa-primary-dark: #1d4ed8;
-    --pa-soft: #eef4ff; --pa-radius: 14px;
+    --pa-bg: #f6f7fb; --pa-card: #ffffff; --pa-ink: #111827; --pa-text: #374151;
+    --pa-muted: #6b7280; --pa-line: #e5e7eb; --pa-line-soft: #eef1f5;
+    --pa-primary: #2563eb; --pa-primary-dark: #1d4ed8; --pa-radius: 12px;
 }
 html, body, .stApp, button, input, textarea, select {
     font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", -apple-system, sans-serif;
 }
 .stApp { background: var(--pa-bg); color: var(--pa-text); }
-.block-container { padding-top: 1.7rem; padding-bottom: 3.2rem; max-width: 1220px; }
+.block-container { padding-top: 1.6rem; padding-bottom: 3.4rem; max-width: 1160px; }
 h1, h2, h3, h4 { color: var(--pa-ink); letter-spacing: -0.01em; }
-h1 { font-size: 1.72rem !important; font-weight: 700; padding-bottom: 0.15rem; }
-h2 { font-size: 1.22rem !important; font-weight: 650; margin-top: 0.4rem; }
-h3 { font-size: 1.05rem !important; font-weight: 650; }
-p, li, .stMarkdown { font-size: 0.94rem; line-height: 1.68; }
-[data-testid="stCaptionContainer"] { color: var(--pa-muted); font-size: 0.83rem; }
+h1 { font-size: 1.65rem !important; font-weight: 700; padding-bottom: 0.1rem; }
+h2 { font-size: 1.18rem !important; font-weight: 650; margin-top: 0.3rem; }
+h3 { font-size: 1.02rem !important; font-weight: 650; }
+p, li, .stMarkdown { font-size: 0.93rem; line-height: 1.68; }
+[data-testid="stCaptionContainer"] { color: var(--pa-muted); font-size: 0.82rem; }
 
 /* ---------- 侧边栏 ---------- */
-[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid var(--pa-line); }
+[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid var(--pa-line-soft); }
 [data-testid="stSidebar"] > div:first-child { padding-top: 1.1rem; }
-[data-testid="stSidebar"] h1 { font-size: 1.16rem !important; margin-bottom: 0.1rem; }
-[data-testid="stSidebar"] [data-testid="stExpander"] { border: 1px solid var(--pa-line); border-radius: 10px; }
-[data-testid="stSidebar"] hr { margin: 0.7rem 0; }
+[data-testid="stSidebar"] hr { margin: 0.65rem 0; border-color: var(--pa-line-soft); }
 
-/* ---------- 按钮 ---------- */
+/* ---------- 按钮：次级按钮安静，只有主按钮突出 ---------- */
 .stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] button {
-    border-radius: 10px; font-weight: 600; font-size: 0.9rem; padding: 0.42rem 1rem;
-    border: 1px solid #d8e0ec; background: #ffffff; color: #1e293b;
-    transition: all 0.15s ease; box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+    border-radius: 8px; font-weight: 600; font-size: 0.88rem; padding: 0.4rem 0.95rem;
+    border: 1px solid #d7dee8; background: #ffffff; color: #334155;
+    box-shadow: none; transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 .stButton > button:hover, .stDownloadButton > button:hover {
-    border-color: #93c5fd; color: var(--pa-primary-dark); background: #f8fbff; transform: translateY(-1px);
+    border-color: #a9c4f5; color: var(--pa-primary-dark); background: #f7faff;
 }
 button[kind="primary"], button[data-testid="stBaseButton-primary"] {
-    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%) !important;
-    border: none !important; color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+    background: var(--pa-primary) !important; border: 1px solid var(--pa-primary) !important;
+    color: #ffffff !important; box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18);
 }
 button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important; color: #ffffff !important;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32); transform: translateY(-1px);
+    background: var(--pa-primary-dark) !important; border-color: var(--pa-primary-dark) !important; color: #ffffff !important;
 }
+button:disabled { opacity: 0.45 !important; }
 
-/* ---------- 卡片容器 ---------- */
+/* ---------- 卡片与指标 ---------- */
 [data-testid="stVerticalBlockBorderWrapper"] {
-    border: 1px solid var(--pa-line); border-radius: var(--pa-radius);
-    background: var(--pa-card); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); padding: 0.9rem 1rem;
+    border: 1px solid var(--pa-line); border-radius: var(--pa-radius); background: var(--pa-card);
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.035); padding: 1rem 1.15rem;
 }
 [data-testid="stMetric"] {
-    background: #ffffff; border: 1px solid var(--pa-line); border-radius: 12px;
-    padding: 10px 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    background: #fbfcfe; border: 1px solid var(--pa-line-soft); border-radius: 10px; padding: 9px 12px;
 }
-[data-testid="stMetricValue"] { font-size: 1.32rem; color: var(--pa-ink); font-weight: 700; }
-[data-testid="stMetricLabel"] { color: var(--pa-muted); }
+[data-testid="stMetricValue"] { font-size: 1.25rem; color: var(--pa-ink); font-weight: 700; }
+[data-testid="stMetricLabel"] { color: var(--pa-muted); font-size: 0.8rem; }
 
-/* ---------- 页面切换 pills ---------- */
+/* ---------- 页面切换 pills / 分段控件 ---------- */
 [data-testid="stPills"] button, .stPills button {
-    border-radius: 999px !important; padding: 0.3rem 0.85rem !important; font-size: 0.88rem !important;
-    border: 1px solid var(--pa-line) !important; background: #ffffff !important; color: var(--pa-text) !important;
+    border-radius: 999px !important; padding: 0.28rem 0.8rem !important; font-size: 0.86rem !important;
+    border: 1px solid transparent !important; background: transparent !important;
+    color: var(--pa-muted) !important; font-weight: 500 !important;
 }
+[data-testid="stPills"] button:hover { background: #eef2f8 !important; color: #334155 !important; }
 [data-testid="stPills"] button[aria-checked="true"], [data-testid="stPills"] button[kind="pillsActive"],
 [data-testid="stPills"] button[aria-selected="true"] {
-    background: var(--pa-primary) !important; color: #ffffff !important; border-color: var(--pa-primary) !important;
+    background: #e8f0fe !important; color: var(--pa-primary-dark) !important;
+    border-color: transparent !important; font-weight: 650 !important;
 }
-[data-testid="stSegmentedControl"] button { border-radius: 8px !important; font-size: 0.86rem !important; }
+[data-testid="stSegmentedControl"] button { border-radius: 7px !important; font-size: 0.84rem !important; }
 
-/* ---------- 展开面板 / 提示 / 表格 ---------- */
-[data-testid="stExpander"] details { border-color: var(--pa-line); border-radius: 10px; }
-[data-testid="stAlert"] { border-radius: 10px; }
-[data-testid="stDataFrame"] { border-radius: 10px; }
+/* ---------- 折叠面板：标题栏明显可点击 ---------- */
+[data-testid="stExpander"] details {
+    border: 1px solid var(--pa-line); border-radius: 10px; background: #ffffff;
+    box-shadow: none; margin-bottom: 0.55rem; overflow: hidden;
+}
+[data-testid="stExpander"] summary {
+    padding: 0.6rem 0.85rem; font-weight: 600; font-size: 0.89rem; color: #334155;
+    background: #fafbfd; cursor: pointer;
+}
+[data-testid="stExpander"] summary:hover { background: #f1f5fb; color: var(--pa-primary-dark); }
+[data-testid="stExpander"] details[open] summary { border-bottom: 1px solid var(--pa-line-soft); }
+
+[data-testid="stAlert"] { border-radius: 10px; font-size: 0.9rem; }
+[data-testid="stDataFrame"] { border-radius: 10px; border: 1px solid var(--pa-line-soft); }
 
 /* ---------- 结论卡片 ---------- */
 div[class*="st-key-result_card_"] {
-    background: linear-gradient(180deg, #f7faff 0%, #eef5ff 100%);
-    border: 1px solid #c9defc; border-left: 5px solid #2f80ed; border-radius: 14px;
-    padding: 16px 20px 12px 20px; margin: 4px 0 16px 0; line-height: 1.72;
-    box-shadow: 0 2px 10px rgba(47, 128, 237, 0.08);
+    background: #f8fbff; border: 1px solid #dbe8fb; border-left: 4px solid #4c8df0;
+    border-radius: 12px; padding: 14px 18px 10px 18px; margin: 6px 0 14px 0;
+    line-height: 1.7; box-shadow: none;
 }
 div[class*="st-key-result_card_"] h3 {
-    color: #174a7c; margin-top: 0; margin-bottom: 0.55rem; font-size: 1.02rem;
+    color: #1e4e8c; margin-top: 0; margin-bottom: 0.45rem; font-size: 0.98rem;
     display: flex; align-items: center; gap: 8px;
 }
 div[class*="st-key-result_card_"] h3::before {
-    content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2f80ed; flex: none;
+    content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4c8df0; flex: none;
 }
-div[class*="st-key-result_card_"] h4 { color: #17508a; margin: 0.85rem 0 0.3rem 0; font-size: 0.96rem; }
-div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li { color: #1e3a5f; font-size: 0.92rem; }
-div[class*="st-key-result_card_"] ul { margin-top: 0.12rem; margin-bottom: 0.5rem; padding-left: 1.2rem; }
-div[class*="st-key-result_card_"] li { margin-bottom: 0.2rem; }
+div[class*="st-key-result_card_"] h4 { color: #1e4e8c; margin: 0.8rem 0 0.3rem 0; font-size: 0.93rem; }
+div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li { color: #1f3b5c; font-size: 0.91rem; }
+div[class*="st-key-result_card_"] ul { margin-top: 0.1rem; margin-bottom: 0.4rem; padding-left: 1.15rem; }
+div[class*="st-key-result_card_"] li { margin-bottom: 0.18rem; }
 
-/* ---------- 流程步骤条 ---------- */
-.pa-steps { display: flex; gap: 8px; margin: 2px 0 10px 0; flex-wrap: wrap; }
-.pa-step {
-    flex: 1 1 150px; display: flex; gap: 10px; align-items: center;
-    background: #ffffff; border: 1px solid var(--pa-line); border-radius: 12px; padding: 9px 12px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-}
-.pa-step .num {
-    width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 700; background: #eef2f7; color: #64748b; flex: none;
-}
-.pa-step .name { font-size: 0.86rem; font-weight: 650; color: #334155; line-height: 1.25; }
-.pa-step .st { font-size: 0.74rem; color: #64748b; margin-top: 2px; }
-.pa-step.ok { border-color: #bbe5c8; background: #f5fbf7; }
-.pa-step.ok .num { background: #16a34a; color: #fff; }
-.pa-step.ok .st { color: #15803d; }
-.pa-step.warning { border-color: #fde68a; background: #fffdf4; }
-.pa-step.warning .num { background: #f59e0b; color: #fff; }
-.pa-step.warning .st { color: #b45309; }
-.pa-step.stale, .pa-step.error { border-color: #fecaca; background: #fff8f8; }
-.pa-step.stale .num, .pa-step.error .num { background: #ef4444; color: #fff; }
-.pa-step.stale .st, .pa-step.error .st { color: #b91c1c; }
-.pa-step.waiting_data { border-color: #bfdbfe; background: #f5f9ff; }
-.pa-step.waiting_data .num { background: #3b82f6; color: #fff; }
-.pa-step.waiting_data .st { color: #1d4ed8; }
-.pa-step.not_run { background: #fbfcfe; }
+/* ---------- 区块标题与淡色状态徽标 ---------- */
+.pa-sec { display: flex; align-items: center; gap: 8px; margin: 0.2rem 0 0.15rem 0; }
+.pa-sec-title { font-size: 1.06rem; font-weight: 650; color: var(--pa-ink); }
+.pa-badge { font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; line-height: 1.7; }
+.pa-badge.ok { color: #3f7d5a; background: #edf6f0; }
+.pa-badge.warning { color: #9a6b2f; background: #fbf3e4; }
+.pa-badge.waiting_data { color: #5b7aa3; background: #eef4fb; }
+.pa-badge.error, .pa-badge.stale { color: #a35a5a; background: #faeeee; }
+.pa-badge.not_run, .pa-badge.skipped { color: #8a94a3; background: #f1f3f6; }
 
-/* ---------- 页面小标题 ---------- */
-.pa-eyebrow { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: #7c93b5; margin-bottom: 2px; }
-.pa-hero { padding: 2px 0 6px 0; }
+/* ---------- 全部运行按钮下方的一行淡色进度 ---------- */
+.pa-progress { font-size: 0.78rem; line-height: 1.9; margin-top: 2px; color: #8a94a3; }
+.pa-progress .pa-pitem { display: inline-block; margin-right: 14px; white-space: nowrap; }
+.pa-progress .pa-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; background: #c5ccd6; }
+.pa-progress .pa-pitem.ok { color: #6b8f7a; }
+.pa-progress .pa-pitem.ok .pa-dot { background: #8fbf9f; }
+.pa-progress .pa-pitem.warning { color: #a8854f; }
+.pa-progress .pa-pitem.warning .pa-dot { background: #d9b37a; }
+.pa-progress .pa-pitem.waiting_data { color: #6f8aae; }
+.pa-progress .pa-pitem.waiting_data .pa-dot { background: #9ab4d6; }
+.pa-progress .pa-pitem.error, .pa-progress .pa-pitem.stale { color: #a35a5a; }
+.pa-progress .pa-pitem.error .pa-dot, .pa-progress .pa-pitem.stale .pa-dot { background: #cf9a9a; }
+.pa-progress .pa-pitem.not_run, .pa-progress .pa-pitem.skipped { color: #9aa5b1; }
+.pa-progress .pa-pitem.not_run .pa-dot, .pa-progress .pa-pitem.skipped .pa-dot { background: #ccd3dc; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -364,6 +366,27 @@ def show_step_result(res):
             p = Path(o)
             names.append(OUTPUT_LABELS.get(p.name, "结果文件"))
         st.caption("已生成：" + "、".join(dict.fromkeys(names)))
+
+
+def section_header(title, state=None, desc=None):
+    """统一的区块标题 + 淡色状态徽标（不抢主内容注意力）。"""
+    badge = ""
+    if state:
+        badge = f'<span class="pa-badge {state}">{STATE_CN.get(state, state)}</span>'
+    st.markdown(f'<div class="pa-sec"><span class="pa-sec-title">{title}</span>{badge}</div>',
+                unsafe_allow_html=True)
+    if desc:
+        st.caption(desc)
+
+
+def progress_html(step_states):
+    """全部运行按钮下方的一行淡色进度条（点 + 步骤名）。"""
+    items = []
+    for s in STEP_ORDER:
+        stt = step_states.get(s, {}).get("state", "not_run")
+        items.append(f'<span class="pa-pitem {stt}"><span class="pa-dot"></span>'
+                     f'{SHORT_STEP_LABELS.get(s, s)}</span>')
+    return '<div class="pa-progress">' + "".join(items) + "</div>"
 
 
 def year_label(v):
@@ -1219,18 +1242,6 @@ def render_workspace():
 
     # ================= 研究概览 =================
     if wpage == "研究概览":
-        chips = []
-        for i, s in enumerate(STEP_ORDER, 1):
-            stt = step_states.get(s, {}).get("state", "not_run")
-            chips.append(
-                f'<div class="pa-step {stt}"><div class="num">{i}</div>'
-                f'<div><div class="name">{SHORT_STEP_LABELS.get(s, s)}</div>'
-                f'<div class="st">{STATE_ICON.get(stt, "")} {STATE_CN.get(stt, stt)}</div></div></div>')
-        st.markdown('<div class="pa-steps">' + "".join(chips) + "</div>", unsafe_allow_html=True)
-        if next_step:
-            st.button(f"下一步：{STEP_LABELS.get(next_step, next_step)} →",
-                      key=f"btn_next_step_{project_key}", type="primary",
-                      on_click=_goto_callback, args=(page_key, PAGE_FOR_STEP[next_step]))
         rdata = reporting.prepare_report_data(protocol, WORK_ROOT)
         if rdata.get("stale_note"):
             st.warning(rdata["stale_note"])
@@ -1535,10 +1546,9 @@ def render_workspace():
 
     # ================= 数据生产（步骤 1 语料检查 + 步骤 2 文本测量） =================
     if wpage == "数据生产":
-        st.subheader("步骤 1 · 语料检查")
-        st.caption("扫描、解析、去重与异常检查；缺失登记不填 0，中央/上级文本单列。")
         st1_state = step_states.get("ingest_and_validate_corpus", {}).get("state", "not_run")
-        st.caption(f"当前状态：{STATE_ICON.get(st1_state, '')} {STATE_CN.get(st1_state, st1_state)}")
+        section_header("步骤 1 · 语料检查", st1_state,
+                       "扫描、解析、去重与异常检查；缺失登记不填 0，中央/上级文本单列。")
         if st.button("运行语料检查" if st1_state in ("not_run", "stale", "error") else "重新运行语料检查",
                      type="primary", key="btn_ingest"):
             with st.spinner("正在检查语料…"):
@@ -1575,10 +1585,9 @@ def render_workspace():
     # ================= 文本测量 =================
     if wpage == "数据生产":
         st.divider()
-        st.subheader("步骤 2 · 文本测量")
-        st.caption("词典法：每万字密度 = 关键词命中次数 ÷ 有效正文字数 × 10000；最长匹配、不重复计数、全半角与大小写归一。")
         st2_state = step_states.get("build_attention_dataset", {}).get("state", "not_run")
-        st.caption(f"当前状态：{STATE_ICON.get(st2_state, '')} {STATE_CN.get(st2_state, st2_state)}")
+        section_header("步骤 2 · 文本测量", st2_state,
+                       "词典法：每万字密度 = 关键词命中次数 ÷ 有效正文字数 × 10000；最长匹配、不重复计数、全半角与大小写归一。")
         if st.button("运行文本测量" if st2_state in ("not_run", "stale", "error") else "重新运行文本测量",
                      type="primary", key="btn_metrics"):
             with st.spinner("正在计算…"):
@@ -1657,11 +1666,10 @@ def render_workspace():
 
     # ================= 外部与关联（步骤 3 外部数据 + 步骤 4 差异分析 + 步骤 5 稳健性） =================
     if wpage == "外部与关联":
-        st.subheader("步骤 3 · 外部数据")
-        ext_dir = WORK_ROOT / protocol["external_data"]["dir"]
-        st.caption("导入 GDP、财政、研发等地区—年份数据（需含 province/region 与 year 列），按地区—年份融合到测量面板；缺失不插值、不填 0。")
         st3_state = step_states.get("merge_external_panel", {}).get("state", "not_run")
-        st.caption(f"当前状态：{STATE_ICON.get(st3_state, '')} {STATE_CN.get(st3_state, st3_state)}")
+        section_header("步骤 3 · 外部数据", st3_state,
+                       "导入 GDP、财政、研发等地区—年份数据（需含 province/region 与 year 列），按地区—年份融合到测量面板；缺失不插值、不填 0。")
+        ext_dir = WORK_ROOT / protocol["external_data"]["dir"]
         ext_files = sorted([p.name for p in ext_dir.glob("*") if p.suffix.lower() in (".csv", ".xlsx", ".xls")]) if ext_dir.is_dir() else []
         st.caption("已导入文件：" + ("、".join(ext_files) if ext_files else "无"))
         if ext_files:
@@ -1678,39 +1686,42 @@ def render_workspace():
         up = st.file_uploader("上传表格文件（CSV 或 XLSX）", type=["csv", "xlsx"], accept_multiple_files=True,
                               key="ext_uploader")
         st.caption(f"单次最多 {MAX_UPLOAD_FILES} 个文件、单文件不超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB。")
-        ec1, ec2, ec3 = st.columns(3)
-        if ec1.button("保存并融合", type="primary", key="btn_save_ext"):
-            if not up:
-                st.warning("请先选择文件。")
-            elif len(up) > MAX_UPLOAD_FILES:
+        b1, b2 = st.columns([1, 1])
+        can_merge = bool(up) or bool(ext_files)
+        if not up and not ext_files:
+            st.caption("先上传外部数据表，或使用内置省域统计数据。")
+        save_label = "保存并融合" if up else ("重新融合已有数据" if ext_files else "保存并融合")
+        if b1.button(save_label, type="primary", key="btn_save_ext", disabled=not can_merge):
+            invalid = False
+            if up and len(up) > MAX_UPLOAD_FILES:
                 st.error(f"文件过多（{len(up)} 个），单次最多 {MAX_UPLOAD_FILES} 个。")
-            elif any(len(f.getvalue()) > MAX_UPLOAD_BYTES for f in up):
+                invalid = True
+            elif up and any(len(f.getvalue()) > MAX_UPLOAD_BYTES for f in up):
                 st.error(f"存在超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB 的文件，请拆分后再上传。")
-            else:
-                ext_dir.mkdir(parents=True, exist_ok=True)
-                for f in up:
-                    (ext_dir / Path(f.name).name).write_bytes(f.getvalue())
-                with st.spinner("已保存文件，正在融合…"):
+                invalid = True
+            if not invalid:
+                if up:
+                    ext_dir.mkdir(parents=True, exist_ok=True)
+                    for f in up:
+                        (ext_dir / Path(f.name).name).write_bytes(f.getvalue())
+                with st.spinner("正在融合…"):
                     res = agent.run_step("merge_external_panel")
-                st.session_state["_flash_success"] = (
-                    f"已保存 {len(up)} 个文件并完成融合（状态：{STATUS_CN.get(res.get('status'), res.get('status'))}）。"
-                    + ("；" + "；".join(res["warnings"]) if res.get("warnings") else ""))
+                msg = (f"已保存 {len(up)} 个文件并完成融合" if up else "已重新融合") + \
+                      f"（状态：{STATUS_CN.get(res.get('status'), res.get('status'))}）。"
+                if res.get("warnings"):
+                    msg += "；" + "；".join(res["warnings"])
+                st.session_state["_flash_success"] = msg
                 st.rerun()
-        if ec2.button("使用内置省域统计数据", key="btn_builtin_stats"):
+        if b2.button("使用内置省域统计数据并融合", key="btn_builtin_stats"):
             try:
                 resources.copy_stats_to_project(APP_ROOT, protocol, dest_root=WORK_ROOT)
-                with st.spinner("已复制内置统计，正在融合…"):
+                with st.spinner("正在融合…"):
                     res = agent.run_step("merge_external_panel")
                 st.session_state["_flash_success"] = (
                     f"已复制内置省域统计并完成融合（状态：{STATUS_CN.get(res.get('status'), res.get('status'))}）。")
                 st.rerun()
             except Exception as e:
                 st.error(f"复制或融合失败：{e}")
-        if ec3.button("重新融合", key="btn_merge_ext"):
-            with st.spinner("正在融合…"):
-                res = agent.run_step("merge_external_panel")
-            show_step_result(res)
-            ready = read_csv(PROCESSED / "analysis_ready_panel.csv")
         if ready is not None and len(ready):
             with st.expander(f"查看融合结果预览（{len(ready)} 行）"):
                 show_cols = [c for c in ready.columns if c not in ("protocol_version", "doc_sha256")]
@@ -1725,10 +1736,9 @@ def render_workspace():
     # ================= 差异分析（接步骤 3 下方） =================
     if wpage == "外部与关联":
         st.divider()
-        st.subheader("步骤 4 · 差异分析")
-        st.caption("分年度相关（每年单独计算）+ 面板回归（控制地区与年份固定效应，按地区聚类稳健标准误）；结果只作统计关联，不代表因果。")
         st4_state = step_states.get("run_preregistered_models", {}).get("state", "not_run")
-        st.caption(f"当前状态：{STATE_ICON.get(st4_state, '')} {STATE_CN.get(st4_state, st4_state)}")
+        section_header("步骤 4 · 差异分析", st4_state,
+                       "分年度相关（每年单独计算）+ 面板回归（控制地区与年份固定效应，按地区聚类稳健标准误）；结果只作统计关联，不代表因果。")
         if ready is None or not len(ready):
             st.info("请先完成上方步骤 3：导入或复制外部数据并完成融合。")
         else:
@@ -1812,11 +1822,9 @@ def render_workspace():
                     st.markdown(ai_text)
 
         st.divider()
-        st.subheader("步骤 5 · 稳健性检查")
-        st.caption("检查结论是否依赖特定口径：替代指标（议题句占比 / 原始字符分母 / 提及文档占比）、"
-                   "留一关键词（逐个剔除关键词）、替代词典（相近参考词表）与报告长度诊断。")
         st5_state = step_states.get("run_robustness_checks", {}).get("state", "not_run")
-        st.caption(f"当前状态：{STATE_ICON.get(st5_state, '')} {STATE_CN.get(st5_state, st5_state)}")
+        section_header("步骤 5 · 稳健性检查", st5_state,
+                       "替代指标（议题句占比 / 原始字符分母 / 提及文档占比）、留一关键词、替代词典与报告长度诊断。")
         if st.button("运行稳健性检查" if st5_state in ("not_run", "stale", "error") else "重新运行稳健性检查",
                      key="btn_robustness"):
             with st.spinner("正在计算稳健性指标…"):
@@ -1831,8 +1839,7 @@ def render_workspace():
     if wpage == "原文证据":
         st.button("← 返回研究概览", key=f"btn_back_overview_{project_key}",
                   on_click=_goto_callback, args=(page_key, "研究概览"))
-        st.subheader("原文证据")
-        st.caption("查看指标背后的原文句子和计算过程。")
+        section_header("原文证据", None, "查看指标背后的原文句子和计算过程。")
         if evidence is None or not len(evidence):
             st.info("尚无原文证据。请先完成语料检查和文本测量。")
         else:
@@ -1916,30 +1923,75 @@ def render_workspace():
 
     # ================= 设置与导出 =================
     if wpage == "设置与导出":
-        st.subheader("步骤 6 · 导出研究包")
-        st.caption("打包当前项目的协议副本、数据、图表、报告、验证与稳健性结果、运行记录（不会包含其他项目的配置）。")
-        done_ok = sum(1 for s in STEP_ORDER
-                      if step_states.get(s, {}).get("state") in ("ok", "warning"))
-        status_line = f"流程状态：{done_ok}/{len(STEP_ORDER)} 步已完成或完成（有提示）"
-        if stale_steps:
-            status_line += f"；{len(stale_steps)} 步已过期"
-        st.caption(status_line)
-        if stale_steps:
-            st.warning("有步骤结果已过期，此时导出会在包内附带 STALE_WARNING.md 提示；建议先重新运行过期步骤。")
-        if st.button("导出研究包", type="primary", key="btn_export"):
-            with st.spinner("正在打包…"):
-                res = agent.run_step("export_research_package")
-            show_step_result(res)
-        zip_path = OUTPUTS / "research_package.zip"
-        pkg_path = OUTPUTS / "research_package"
-        if zip_path.exists():
-            st.download_button("下载研究包（ZIP）", zip_path.read_bytes(), file_name="research_package.zip")
-            files = sorted(str(p.relative_to(pkg_path)).replace("\\", "/") for p in pkg_path.rglob("*") if p.is_file())
-            with st.expander(f"查看文件列表（{len(files)} 个文件）"):
-                st.write("\n".join(f"- {f}" for f in files))
+        st.subheader("设置与导出")
+        st.caption("运行全流程、导出可复现研究包，或调整研究设置。")
 
-        st.divider()
-        with st.expander("研究设置：研究问题、假设与关键词（修改后旧结果会标记为已过期）"):
+        # ---------- 卡片 1：运行全部流程 ----------
+        with st.container(border=True):
+            st.markdown("#### 运行全部流程")
+            st.caption("依次执行：语料检查 → 文本测量 → 外部融合 → 描述统计 → 差异分析 → 稳健性检查 → 导出。"
+                       "外部数据缺失时相关步骤记为“等待数据”，不阻断核心流程与导出。")
+            if st.button("运行全部流程", key="btn_run_all"):
+                with st.status("正在运行全部流程…", expanded=True) as status_box:
+                    def _progress(step, res):
+                        txt = STATUS_CN.get(res.get("status"), res.get("status"))
+                        status_box.write(f"{STATE_ICON.get(res.get('status'), '')} "
+                                         f"{SHORT_STEP_LABELS.get(step, step)}：{txt}")
+                    summary = agent.run_all(progress_cb=_progress)
+                    status_box.update(
+                        label=f"运行结束，总体状态：{STATUS_CN.get(summary['status'], summary['status'])}",
+                        state="error" if summary["status"] == "error" else "complete", expanded=False)
+                for k, res in summary["steps"].items():
+                    if res.get("errors"):
+                        st.caption(f"{STEP_LABELS.get(k, k)} 错误：" + "；".join(res["errors"]))
+                step_states = run_state.step_states(protocol, WORK_ROOT)
+                stale_steps = [s for s in STEP_ORDER if step_states.get(s, {}).get("stale")]
+            # 一行淡色进度，紧贴在按钮下方
+            st.markdown(progress_html(step_states), unsafe_allow_html=True)
+            if stale_steps:
+                st.caption("有小步骤已过期，建议重新运行后再导出（导出包内会附 STALE_WARNING.md）。")
+            run_log = agent.read_run_log()
+            with st.expander("查看运行记录与预检信息"):
+                preflight = []
+                if manifest is not None and len(manifest):
+                    inc_n = int(manifest["include_status"].isin(["included", "excluded_central"]).sum())
+                    preflight.append(f"语料清单已生成（纳入 {inc_n} 份）")
+                else:
+                    preflight.append("语料清单尚未生成")
+                preflight.append(f"当前协议版本：{protocol.get('protocol_version', '')}")
+                st.caption("预检：" + "；".join(preflight))
+                if run_log:
+                    st.markdown(f"**最近运行记录**（{run_log.get('run_at', '')}）")
+                    rows = []
+                    for k in STEP_ORDER:
+                        res = run_log.get("steps", {}).get(k)
+                        if res:
+                            rows.append({"步骤": STEP_LABELS.get(k, k),
+                                         "状态": STATUS_CN.get(res.get("status"), res.get("status")),
+                                         "提示": "；".join(res.get("warnings", [])),
+                                         "错误": "；".join(res.get("errors", []))})
+                    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+        # ---------- 卡片 2：导出研究包 ----------
+        with st.container(border=True):
+            st.markdown("#### 导出研究包")
+            st.caption("打包当前项目的协议副本、数据、图表、报告、验证与稳健性结果、运行记录（不会包含其他项目配置）。")
+            if stale_steps:
+                st.warning("有步骤结果已过期，此时导出会在包内附带 STALE_WARNING.md；建议先重新运行过期步骤。")
+            if st.button("导出研究包", type="primary", key="btn_export"):
+                with st.spinner("正在打包…"):
+                    res = agent.run_step("export_research_package")
+                show_step_result(res)
+            zip_path = OUTPUTS / "research_package.zip"
+            pkg_path = OUTPUTS / "research_package"
+            if zip_path.exists():
+                st.download_button("下载研究包（ZIP）", zip_path.read_bytes(), file_name="research_package.zip")
+                files = sorted(str(p.relative_to(pkg_path)).replace("\\", "/") for p in pkg_path.rglob("*") if p.is_file())
+                with st.expander(f"查看文件列表（{len(files)} 个文件）"):
+                    st.write("\n".join(f"- {f}" for f in files))
+
+        # ---------- 折叠的次要设置 ----------
+        with st.expander("研究设置：研究问题、假设与关键词"):
             kws_now = "、".join(protocol.get("keywords") or [])
             with st.form("edit_project"):
                 q_val = st.text_area("研究问题", value=topic.get("research_question", ""), height=80)
@@ -1956,56 +2008,19 @@ def render_workspace():
                     st.rerun()
                 except Exception as e:
                     st.error(f"保存失败：{e}")
+            st.caption(f"协议版本：{protocol.get('protocol_version', '')} ｜ 修订号：r{protocol.get('protocol_revision', 1)} ｜ "
+                       f"词典指纹：{protocol.get('dictionary_fingerprint', '')}")
+            st.caption(f"语料来源：{safe_path_text(protocol['ingest']['corpus_dir'])}")
             hist = protocols.list_protocol_history(active_path)
             if hist:
                 with st.expander(f"历史版本快照（{len(hist)} 个）"):
                     for h in hist:
                         st.caption(h.name)
-            st.caption(f"协议版本：{protocol.get('protocol_version', '')} ｜ 修订号：r{protocol.get('protocol_revision', 1)} ｜ "
-                       f"词典指纹：{protocol.get('dictionary_fingerprint', '')}")
-            st.caption(f"语料来源：{safe_path_text(protocol['ingest']['corpus_dir'])}")
 
-        st.divider()
-        with st.expander("高级：一键重跑全部步骤（含分步进度与运行记录）"):
-            st.caption("按顺序执行：语料检查 → 文本测量 → 外部融合 → 描述统计 → 差异分析 → 稳健性检查 → 导出。"
-                       "外部数据缺失时，融合与差异分析记为“等待数据”，不阻断核心流程与导出。")
-            preflight = []
-            if manifest is not None and len(manifest):
-                inc_n = int(manifest["include_status"].isin(["included", "excluded_central"]).sum())
-                preflight.append(f"语料清单已生成（纳入 {inc_n} 份）")
-            else:
-                preflight.append("语料清单尚未生成")
-            preflight.append(f"当前协议版本：{protocol.get('protocol_version', '')}")
-            st.caption("预检：" + "；".join(preflight))
-            if st.button("运行全部流程", key="btn_run_all"):
-                with st.status("正在运行全部流程…", expanded=True) as status_box:
-                    def _progress(step, res):
-                        txt = STATUS_CN.get(res.get("status"), res.get("status"))
-                        status_box.write(f"{STATE_ICON.get(res.get('status'), '')} {SHORT_STEP_LABELS.get(step, step)}：{txt}")
-                    summary = agent.run_all(progress_cb=_progress)
-                    status_box.update(
-                        label=f"运行结束，总体状态：{STATUS_CN.get(summary['status'], summary['status'])}",
-                        state="error" if summary["status"] == "error" else "complete", expanded=False)
-                for k, res in summary["steps"].items():
-                    if res.get("errors"):
-                        st.caption(f"{STEP_LABELS.get(k, k)} 错误：" + "；".join(res["errors"]))
-            run_log = agent.read_run_log()
-            if run_log:
-                st.markdown(f"**最近运行记录**（{run_log.get('run_at', '')}）")
-                rows = []
-                for k in STEP_ORDER:
-                    res = run_log.get("steps", {}).get(k)
-                    if res:
-                        rows.append({"步骤": STEP_LABELS.get(k, k),
-                                     "状态": STATUS_CN.get(res.get("status"), res.get("status")),
-                                     "提示": "；".join(res.get("warnings", [])),
-                                     "错误": "；".join(res.get("errors", []))})
-                st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-        with st.expander("查看全部研究项目"):
+        with st.expander("全部研究项目"):
             projects_table(active_path)
 
-        st.divider()
-        with st.expander("删除当前研究（谨慎操作）"):
+        with st.expander("删除当前研究（危险操作）"):
             st.caption("删除后，该研究的配置、上传语料、分析结果、历史快照和导出包都会被移除；内置资料库不受影响。")
             confirm_key = f"delete_confirm_{project_key}"
             if not st.session_state.get(confirm_key):
