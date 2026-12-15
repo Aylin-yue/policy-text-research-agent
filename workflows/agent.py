@@ -5,10 +5,11 @@ from datetime import datetime
 from pathlib import Path
 import yaml
 
-from workflows import ingest, attention, external, analysis, export, generic, state
+from workflows import ingest, attention, external, analysis, export, generic, state, robustness
 
 STEP_ORDER = ["ingest_and_validate_corpus", "build_attention_dataset", "merge_external_panel",
-              "run_descriptive_analysis", "run_preregistered_models", "export_research_package"]
+              "run_descriptive_analysis", "run_preregistered_models", "run_robustness_checks",
+              "export_research_package"]
 
 STEP_LABELS = {
     "ingest_and_validate_corpus": "语料接入与质量检查",
@@ -16,6 +17,7 @@ STEP_LABELS = {
     "merge_external_panel": "外部统计数据融合",
     "run_descriptive_analysis": "描述统计与图",
     "run_preregistered_models": "关联因素分析 / 预设面板模型",
+    "run_robustness_checks": "稳健性检查（多口径 / 留一关键词 / 替代词典）",
     "export_research_package": "导出可复现研究包",
 }
 
@@ -72,6 +74,13 @@ class ResearchWorkflowAgent:
         if self.is_generic:
             return generic.run_generic_association(self.protocol, self.project_root)
         return analysis.run_models(self.protocol, self.model_config_path, self.project_root)
+
+    def run_robustness_checks(self):
+        if self.is_generic:
+            return robustness.run_robustness(self.protocol, self.project_root)
+        return {"status": "skipped", "inputs": [], "outputs": [],
+                "warnings": ["固定协议模式暂不运行稳健性检查（仅通用议题模式支持）"],
+                "errors": [], "can_continue": True}
 
     def export_research_package(self):
         return export.run_export(self.protocol, self.project_root,
@@ -139,7 +148,7 @@ class ResearchWorkflowAgent:
         self._save_log()
         return res
 
-    def run_all(self, start_from=None):
+    def run_all(self, start_from=None, progress_cb=None):
         steps = STEP_ORDER
         if start_from in STEP_ORDER:
             steps = STEP_ORDER[STEP_ORDER.index(start_from):]
@@ -154,11 +163,21 @@ class ResearchWorkflowAgent:
                     state.save_step_state(self.protocol, self.project_root, step, res)
                 except Exception:
                     pass
+                if progress_cb:
+                    try:
+                        progress_cb(step, res)
+                    except Exception:
+                        pass
                 continue
             res = self.run_step(step)
             # 外部数据缺失、模型等待数据不算阻断；只有 error 才阻断
             if res.get("status") == "error":
                 prereq_ok = False
+            if progress_cb:
+                try:
+                    progress_cb(step, res)
+                except Exception:
+                    pass
         self._save_log()
         statuses = {k: v.get("status") for k, v in self.results.items()}
         if any(s == "error" for s in statuses.values()):

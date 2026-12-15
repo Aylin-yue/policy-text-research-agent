@@ -1015,6 +1015,12 @@ def run_generic_association(protocol, project_root):
         else:
             warnings.append("缺少必要列，未估计回归，仅输出相关表")
 
+    fit_path = outputs_dir / "association_fit.json"
+    fit_written = False
+    if fit_summary:
+        fit_path.write_text(json.dumps(fit_summary, ensure_ascii=False, indent=2), encoding="utf-8")
+        fit_written = True
+
     lines = [
         "# 关联因素分析（解释性线索，不代表因果）", "",
         f"- 协议版本：{protocol.get('protocol_version', '')}",
@@ -1053,6 +1059,7 @@ def run_generic_association(protocol, project_root):
         "## 如何解读", "",
         "- 相关分析按年份分别计算（每一年只看省内地区之间的横向关系，不把不同年份合并）；回归在数据允许时同时控制地区固定效应和年份固定效应，以区分地区固有差异、年份共同变化和变量关联。",
         "- p 值较大（如 > 0.05）表示在当前样本与设定下证据不足，不能解读为“有显著影响”；也不能解读为“证明没有关系”。",
+        "- 多个变量同时检验时未做多重比较校正，个别 p<0.05 需谨慎解读；应结合系数大小与 95% 置信区间整体判断。",
         "- 相关/回归只说明变量之间的统计关联，可能受到遗漏变量、反向因果、测量误差影响，不能写成“导致”“驱动”。",
         "- 若需要更严格的因果分析，请另行设计准自然实验（如 DID）或工具变量等，并明确假设。",
     ]
@@ -1062,7 +1069,9 @@ def run_generic_association(protocol, project_root):
     return {
         "status": "ok" if not warnings else "warning",
         "inputs": [str(ready_path)],
-        "outputs": [str(report_path), str(corr_path)] + ([str(model_path)] if len(model_table) else []),
+        "outputs": ([str(report_path), str(corr_path)]
+                    + ([str(model_path)] if len(model_table) else [])
+                    + ([str(fit_path)] if fit_written else [])),
         "warnings": warnings, "errors": [], "can_continue": True,
         "counts": {"correlations": len(corr_df), "predictors": len(predictors),
                    "models_run": 1 if len(model_table) else 0},

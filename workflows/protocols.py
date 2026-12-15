@@ -147,7 +147,7 @@ def set_active_protocol(root, path):
 
 def create_generic_protocol(root, name, research_question="", keywords=None, corpus_dir=None,
                             definition="", min_effective_chars=100, keyword_source="manual",
-                            keyword_source_note=""):
+                            keyword_source_note="", hypotheses=""):
     root = _root(root)
     name = (name or "").strip()
     kws = parse_keywords(keywords)
@@ -188,6 +188,7 @@ def create_generic_protocol(root, name, research_question="", keywords=None, cor
         "name": name,
         "definition": (definition or research_question or "").strip(),
         "research_question": (research_question or "").strip(),
+        "hypotheses": (hypotheses or "").strip(),
         "dictionary_source": source_text,
         "keyword_source": kw_source,
         "keyword_source_note": keyword_source_note or "",
@@ -260,7 +261,7 @@ def update_keywords(protocol_path, keywords):
     return kws
 
 
-def update_research_question(protocol_path, research_question="", definition=""):
+def update_research_question(protocol_path, research_question="", definition="", hypotheses=None):
     p = Path(protocol_path)
     old_text = p.read_text(encoding="utf-8")
     d = yaml.safe_load(old_text) or {}
@@ -271,6 +272,9 @@ def update_research_question(protocol_path, research_question="", definition="")
         changed = True
     if definition is not None and topic.get("definition", "") != str(definition).strip():
         topic["definition"] = str(definition).strip()
+        changed = True
+    if hypotheses is not None and topic.get("hypotheses", "") != str(hypotheses).strip():
+        topic["hypotheses"] = str(hypotheses).strip()
         changed = True
     if not changed:
         return

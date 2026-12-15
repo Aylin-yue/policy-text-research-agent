@@ -82,7 +82,11 @@ def run_export(protocol, project_root, protocol_path=None):
                     "external_merge_report.md", "model_results.md", "association_results.md",
                     "association_correlations.csv", "association_model.csv", "ai_interpretation.md",
                     "external_variable_profile.csv", "external_unmatched.csv", "coverage_matrix.csv",
-                    "manual_review.csv", "run_log.json", "run_state.json"]
+                    "manual_review.csv", "run_log.json", "run_state.json",
+                    "association_fit.json",
+                    "robustness_metrics.csv", "robustness_leave_one_out.csv",
+                    "robustness_dictionary_sensitivity.csv", "robustness_report.md",
+                    "validation_sample.csv", "validation_scored.csv", "validation_report.md"]
     for name in output_files:
         if _copy_if_exists(outputs_dir / name, pkg / "outputs" / name):
             copied += 1
@@ -112,6 +116,7 @@ def run_export(protocol, project_root, protocol_path=None):
 
     # 事实性信息（不含解释性结论）
     is_generic = protocol.get("mode") == "generic"
+    topic = protocol.get("topic", {}) or {}
     panel_path = processed_dir / "province_year_attention.csv"
     n_rows, year_min, year_max, n_prov = 0, "", "", 0
     if is_generic:
@@ -169,15 +174,22 @@ def run_export(protocol, project_root, protocol_path=None):
         descriptive_files = "`outputs/descriptive_by_year.csv`、`outputs/descriptive_by_province.csv` 与 `outputs/figures/`"
         protocol_note = "本包 `configs/` 中为本次导出时的协议副本。"
 
+    primary_formula = ("topic_per_10k = keyword_hits / effective_char_count * 10000" if is_generic
+                       else "attention_per_10k = keyword_hits / effective_char_count * 10000")
+    hypotheses_text = (protocol.get("topic", {}) or {}).get("hypotheses", "") or ""
     readme = f"""# 可复现研究包说明
 
 ## 研究主题
 {protocol.get('topic', {}).get('name', '')}
 
+## 研究问题与假设（预注册记录）
+- 研究问题：{protocol.get('topic', {}).get('research_question', '') or '（未填写）'}
+- 研究假设：{hypotheses_text or '（未填写）'}
+
 ## 协议
 - 协议版本：{protocol['protocol_version']}
 - 词典指纹：{protocol.get('dictionary_fingerprint', '')}
-- 主指标：`attention_per_10k = keyword_hits / effective_char_count * 10000`
+- 主指标：`{primary_formula}`
 - 关键词来源：{protocol.get('topic', {}).get('dictionary_source', '')}
 - 有效正文字数：{protocol.get('cleaning', {}).get('effective_char_rule', '')}
 
@@ -210,8 +222,9 @@ python main.py --config configs/{proto_name} --all
 
     template = f"""# 研究总结模板（请研究者填写）
 
-## 一、研究问题
-待研究者解释。
+## 一、研究问题与研究假设
+{topic.get("research_question", "") or "待研究者解释。"}
+{hypotheses_text if hypotheses_text else "研究假设：待研究者补充。"}
 
 ## 二、数据与样本（事实）
 {sample_template_facts}

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Streamlit 界面：通用政策文本研究 Agent。"""
+import io
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from workflows import generic as generic_flow
-from workflows import llm, protocols, reporting, resources
+from workflows import llm, protocols, reporting, resources, validation
 from workflows import state as run_state
 from workflows.agent import ResearchWorkflowAgent, STEP_ORDER, STEP_LABELS
 
@@ -34,14 +35,28 @@ STATE_ICON = {
     "not_run": "⬜", "ok": "✅", "warning": "⚠️", "waiting_data": "⏸️",
     "error": "❌", "skipped": "⏭️", "stale": "🔄",
 }
+PAGE_OPTIONS = ["研究概览", "数据生产", "外部与关联", "原文证据", "设置与导出"]
+OLD_PAGE_MAP = {
+    "研究结果": "研究概览", "语料检查": "数据生产", "文本测量": "数据生产",
+    "外部数据": "外部与关联", "差异分析": "外部与关联",
+}
 PAGE_FOR_STEP = {
-    "ingest_and_validate_corpus": "语料检查",
-    "build_attention_dataset": "文本测量",
-    "merge_external_panel": "外部数据",
-    "run_descriptive_analysis": "研究结果",
-    "run_preregistered_models": "差异分析",
+    "ingest_and_validate_corpus": "数据生产",
+    "build_attention_dataset": "数据生产",
+    "merge_external_panel": "外部与关联",
+    "run_descriptive_analysis": "研究概览",
+    "run_preregistered_models": "外部与关联",
+    "run_robustness_checks": "外部与关联",
     "export_research_package": "设置与导出",
 }
+
+
+def _d2(v):
+    """结论文字里密度统一保留 2 位小数。"""
+    try:
+        return f"{float(v):.2f}"
+    except Exception:
+        return "—"
 
 
 def is_cloud_mode():
@@ -183,11 +198,6 @@ div[class*="st-key-result_card_"] h4 { color: #17508a; margin: 0.85rem 0 0.3rem 
 div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li { color: #1e3a5f; font-size: 0.92rem; }
 div[class*="st-key-result_card_"] ul { margin-top: 0.12rem; margin-bottom: 0.5rem; padding-left: 1.2rem; }
 div[class*="st-key-result_card_"] li { margin-bottom: 0.2rem; }
-div[class*="st-key-result_card_factors"],
-div[class*="st-key-result_card_pair"],
-div[class*="st-key-result_card_factors_detail"] {
-    max-height: 540px; overflow-y: auto; padding-right: 14px; scrollbar-width: thin;
-}
 
 /* ---------- 流程步骤条 ---------- */
 .pa-steps { display: flex; gap: 8px; margin: 2px 0 10px 0; flex-wrap: wrap; }
@@ -229,7 +239,7 @@ if st.session_state.pop("_pending_reset_widgets", False):
     for _k in list(st.session_state.keys()):
         if _k.startswith("delete_confirm_"):
             st.session_state.pop(_k, None)
-    for _k in ["new_topic_name", "new_topic_question", "new_topic_keywords",
+    for _k in ["new_topic_name", "new_topic_question", "new_topic_hypotheses", "new_topic_keywords",
                "new_topic_dir", "new_topic_dict_choice", "topic_suggestion", "ai_question", "ai_sample",
                "new_topic_uploader", "new_corpus_mode", "new_keyword_origin", "ai_confirm"]:
         st.session_state.pop(_k, None)
@@ -483,7 +493,7 @@ def render_new_research():
                 }
                 st.rerun()
 
-    for k in ["new_topic_name", "new_topic_question", "new_topic_keywords", "new_topic_dir"]:
+    for k in ["new_topic_name", "new_topic_question", "new_topic_hypotheses", "new_topic_keywords", "new_topic_dir"]:
         if k not in st.session_state:
             st.session_state[k] = ""
 
@@ -493,6 +503,8 @@ def render_new_research():
             st.subheader("1 · 研究问题与关键词")
             new_name = st.text_input("议题名称", key="new_topic_name")
             new_question = st.text_area("研究问题（可选）", key="new_topic_question", height=80)
+            new_hypotheses = st.text_area("研究假设（可选，作为预注册记录）", key="new_topic_hypotheses", height=80,
+                                          help="例如：H1 各地议题密度存在显著差异；H2 资源禀赋与密度正相关。将写入协议并随研究包导出。")
 
             dicts = resources.list_dictionaries(APP_ROOT)
             dc1, dc2 = st.columns([3, 1])
@@ -581,7 +593,8 @@ def render_new_research():
                 use_corpus = None
             proto_path, project_dir = protocols.create_generic_protocol(
                 WORK_ROOT, name=new_name, research_question=new_question, keywords=kws, corpus_dir=use_corpus,
-                keyword_source=kw_origin.get("source", "manual"), keyword_source_note=kw_origin.get("note", ""))
+                keyword_source=kw_origin.get("source", "manual"), keyword_source_note=kw_origin.get("note", ""),
+                hypotheses=new_hypotheses)
             saved = 0
             if uploaded:
                 cdir = project_dir / "corpus"
@@ -593,7 +606,7 @@ def render_new_research():
             # 直接锁定左侧选择框与项目页面，创建后无需再手动选一次项目
             short_id = proto_path.stem.replace("topic_", "")
             st.session_state["_pending_project_selector"] = f"{new_name.strip()}（{short_id}）"
-            st.session_state[f"workspace_page_{proto_path.stem}"] = "语料检查"
+            st.session_state[f"workspace_page_{proto_path.stem}"] = "数据生产"
             st.session_state.pop("new_keyword_origin", None)
             st.session_state["_pending_reset_widgets"] = True
             st.session_state["_flash_success"] = f"已创建研究“{new_name}”（保存 {saved} 个上传文件）。请在“语料检查”中开始分析。"
@@ -699,11 +712,11 @@ def year_region_conclusion(panel, year):
     if not len(sub):
         return "该年份没有可比较的地区数据。"
     top, bottom = sub.iloc[0], sub.iloc[-1]
-    lines = [f"- **{year} 年重视程度最高**：{top['region']}（每万字 **{float(top['topic_per_10k']):.4f}**）。"]
+    lines = [f"- **{year} 年重视程度最高**：{top['region']}（每万字 **{_d2(top['topic_per_10k'])}**）。"]
     if len(sub) >= 3:
-        lines.append(f"- 其次：{sub.iloc[1]['region']}（{float(sub.iloc[1]['topic_per_10k']):.4f}）、"
-                     f"{sub.iloc[2]['region']}（{float(sub.iloc[2]['topic_per_10k']):.4f}）。")
-    lines.append(f"- **最低**：{bottom['region']}（{float(bottom['topic_per_10k']):.4f}）。")
+        lines.append(f"- 其次：{sub.iloc[1]['region']}（{_d2(sub.iloc[1]['topic_per_10k'])}）、"
+                     f"{sub.iloc[2]['region']}（{_d2(sub.iloc[2]['topic_per_10k'])}）。")
+    lines.append(f"- **最低**：{bottom['region']}（{_d2(bottom['topic_per_10k'])}）。")
     if len(sub) >= 2:
         if float(bottom["topic_per_10k"]) > 0:
             lines.append(f"- 最高约为最低的 **{float(top['topic_per_10k']) / float(bottom['topic_per_10k']):.1f}** 倍。")
@@ -719,10 +732,10 @@ def overall_conclusion(year_stats):
     ys = year_stats.sort_values("year")
     first, last = ys.iloc[0], ys.iloc[-1]
     return "\n".join([
-        f"- **{int(first['year'])} 年**：{int(first['n_regions'])} 个省份，均值 **{float(first['mean']):.4f}**，"
-        f"中位数 {float(first['median']):.4f}，零命中省份 {int(first['zero_count'])} 个。",
-        f"- **{int(last['year'])} 年**：{int(last['n_regions'])} 个省份，均值 **{float(last['mean']):.4f}**，"
-        f"中位数 {float(last['median']):.4f}，零命中省份 {int(last['zero_count'])} 个。",
+        f"- **{int(first['year'])} 年**：{int(first['n_regions'])} 个省份，均值 **{_d2(first['mean'])}**，"
+        f"中位数 {_d2(first['median'])}，零命中省份 {int(first['zero_count'])} 个。",
+        f"- **{int(last['year'])} 年**：{int(last['n_regions'])} 个省份，均值 **{_d2(last['mean'])}**，"
+        f"中位数 {_d2(last['median'])}，零命中省份 {int(last['zero_count'])} 个。",
         "- 以上按年份分别统计；不同年份之间没有合并计算。",
     ])
 
@@ -735,8 +748,8 @@ def change_conclusion(prov_summary, first_year, latest_year):
     bottom = ps.tail(1).iloc[0]
     lines = [
         f"- **变化幅度最大的地区（{first_year} → {latest_year} 年）**：" +
-        "、".join(f"{r['地区']}（+{float(r['变化量']):.4f}）" for _, r in top.iterrows()) + "。",
-        f"- **变化幅度最小的地区**：{bottom['地区']}（{float(bottom['变化量']):+.4f}）。",
+        "、".join(f"{r['地区']}（{float(r['变化量']):+.2f}）" for _, r in top.iterrows()) + "。",
+        f"- **变化幅度最小的地区**：{bottom['地区']}（{float(bottom['变化量']):+.2f}）。",
         "- 变化量 = 最新年份密度 − 起始年份密度；仅作事实描述，不代表趋势检验。",
     ]
     return "\n".join(lines)
@@ -806,7 +819,7 @@ def _model_lookup(model_df, var):
     return row.iloc[0] if len(row) else None
 
 
-def factor_conclusion(model_df, corr_df=None, topic_name=""):
+def factor_conclusion(model_df, corr_df=None, topic_name="", fit_info=None):
     if (model_df is None or not len(model_df)) and (corr_df is None or not len(corr_df)):
         return ("尚未进行差异因素分析。请先在“外部数据”导入 GDP、财政、研发等数据并完成融合，"
                 "再到“差异分析”运行分析。")
@@ -852,7 +865,19 @@ def factor_conclusion(model_df, corr_df=None, topic_name=""):
                 sig_flag = "统计显著" if (pd.notna(r["p_value"]) and float(r["p_value"]) < 0.05) else "不显著"
                 coef = float(r["coef"]) if pd.notna(r["coef"]) else 0.0
                 sign = "+" if coef >= 0 else ""
-                lines.append(f"- **{var_cn(r['term'])}**：系数 {sign}{coef:.3f}，p={_p_text(r['p_value'])}，{sig_flag}。")
+                ci_txt = ""
+                if "ci_lower" in terms.columns and "ci_upper" in terms.columns:
+                    lo, hi = pd.to_numeric(r.get("ci_lower"), errors="coerce"), pd.to_numeric(r.get("ci_upper"), errors="coerce")
+                    if pd.notna(lo) and pd.notna(hi):
+                        ci_txt = f"，95%CI [{float(lo):.3f}, {float(hi):.3f}]"
+                lines.append(f"- **{var_cn(r['term'])}**：系数 {sign}{coef:.3f}{ci_txt}，p={_p_text(r['p_value'])}，{sig_flag}。")
+            if isinstance(fit_info, dict) and fit_info.get("n"):
+                lines.append(f"- **样本信息**：N={fit_info.get('n')}，地区数 {fit_info.get('regions', '—')}，"
+                             f"年份数 {fit_info.get('years', '—')}，因缺失剔除 {fit_info.get('dropped', '—')} 行；"
+                             f"标准误：{fit_info.get('se_type', '—')}；R²={float(fit_info.get('r2', float('nan'))):.3f}，"
+                             f"Adj. R²={float(fit_info.get('adj_r2', float('nan'))):.3f}。")
+            if len(terms) >= 2:
+                lines.append("- **多重比较提示**：同时检验多个变量时未做多重比较校正，个别 p<0.05 应结合系数大小与 95%CI 谨慎解读。")
             sig = terms[terms["p_value"] < 0.05]
             lines.append("")
             if len(sig):
@@ -892,6 +917,59 @@ def factor_conclusion(model_df, corr_df=None, topic_name=""):
     lines.append("- 相关分析和回归分析只能说明“是否同向变化、控制地区/年份差异后是否仍有关联”，属于统计关联，不能直接证明因果。")
     lines.append("- 上述相关方向与回归结果可以作为“可能原因”的线索；要证明因果，还需要研究设计支持，例如政策试点前后对比（DID）、工具变量、断点回归或政策过程追踪。")
     lines.append("- 当前工具不自动给出因果结论；还需要考虑未纳入的因素（如试点身份、产业规划、领导偏好、上级部署等）。")
+    return "\n".join(lines)
+
+
+def factor_brief(model_df, corr_df=None, fit_info=None):
+    """概览页用的精简结论（3 条以内），详细解读放在折叠区。"""
+    if (model_df is None or not len(model_df)) and (corr_df is None or not len(corr_df)):
+        return ("尚未进行差异因素分析。请到“外部与关联”页导入外部数据并运行关联分析，"
+                "这里会出现 2–3 条要点结论。")
+    bullets = []
+    if corr_df is not None and len(corr_df):
+        parts = [f"{var_cn(r['variable'])}（{float(r['median_r']):+.2f}）"
+                 for _, r in corr_df.iterrows() if pd.notna(r.get("median_r"))]
+        if parts:
+            bullets.append("- **分年度相关（中位 r）**：" + "、".join(parts[:4]) + "。")
+    if model_df is not None and len(model_df):
+        terms = model_df[
+            ~model_df["term"].astype(str).str.startswith("C(") & (model_df["term"] != "Intercept")
+        ].copy()
+        terms["p_value"] = pd.to_numeric(terms["p_value"], errors="coerce")
+        terms["coef"] = pd.to_numeric(terms["coef"], errors="coerce")
+        sig = terms[terms["p_value"] < 0.05]
+        if len(sig):
+            bullets.append("- **回归显著项**：" + "、".join(
+                f"{var_cn(r['term'])}（系数 {float(r['coef']):+.2f}，p={float(r['p_value']):.3f}）"
+                for _, r in sig.iterrows()) + "（p<0.05）。")
+        elif len(terms):
+            bullets.append("- **回归**：控制地区与年份固定效应后，所选变量均不显著（p≥0.05）。")
+    if isinstance(fit_info, dict) and fit_info.get("n"):
+        bullets.append(f"- **样本**：N={fit_info.get('n')} 行、{fit_info.get('regions', '—')} 个地区、"
+                       f"{fit_info.get('years', '—')} 年；标准误：{fit_info.get('se_type', '—')}。")
+    bullets.append("- **边界**：统计关联不代表因果，只能作为线索；不能写成“导致/驱动”。")
+    return "\n".join(bullets)
+
+
+def pair_brief(pair):
+    """两省对比的精简结论（概览页卡片用）。"""
+    a, b = pair.get("province_a", ""), pair.get("province_b", "")
+    la, lb = pair.get("a"), pair.get("b")
+    if not la or not lb:
+        return "所选省份数据不足。"
+    latest = pair.get("latest_year", "")
+    higher = pair.get("higher", "")
+    gap = pair.get("gap", 0.0)
+    lines = [
+        f"- **{latest} 年最新密度**：{a} {_d2(la['latest'])}，{b} {_d2(lb['latest'])}；"
+        f"差距 {gap:.2f}，{higher} 更高。",
+        f"- **期间变化**：{a} {_d2(la['first_value'])} → {_d2(la['latest'])}（峰值 {la['peak_year']} 年 {_d2(la['peak_value'])}）；"
+        f"{b} {_d2(lb['first_value'])} → {_d2(lb['latest'])}（峰值 {lb['peak_year']} 年 {_d2(lb['peak_value'])}）。",
+    ]
+    fma, fmb = la.get("first_mention"), lb.get("first_mention")
+    if fma or fmb:
+        lines.append(f"- **首次提及**：{a} {fma if fma else '—'} 年 ｜ {b} {fmb if fmb else '—'} 年。")
+    lines.append("- **边界**：两省对比仅为描述与线索，具体原因需结合原文、政策文件与案例材料验证。")
     return "\n".join(lines)
 
 
@@ -944,13 +1022,13 @@ def pair_conclusion(pair, rdata, model_df, main_vars, corr_df=None, evidence=Non
 
     lines = [
         "#### 1. 差异表现与形成过程",
-        f"- **最新年份（{latest} 年）**：{a} 每万字密度 **{la['latest']:.4f}**，{b} **{lb['latest']:.4f}**；"
-        f"差距 **{gap_end:.4f}**{ratio_txt}，{higher} 的重视程度更高。",
-        f"- **差距变化**：两省差距从起始年的 {gap_start:.4f} 变为最新年的 {gap_end:.4f}，{gap_trend}。",
+        f"- **最新年份（{latest} 年）**：{a} 每万字密度 **{_d2(la['latest'])}**，{b} **{_d2(lb['latest'])}**；"
+        f"差距 **{gap_end:.2f}**{ratio_txt}，{higher} 的重视程度更高。",
+        f"- **差距变化**：两省差距从起始年的 {gap_start:.2f} 变为最新年的 {gap_end:.2f}，{gap_trend}。",
         f"- **首次提及**：{fm_txt}。",
-        f"- **各自最高年份**：{a} 在 {la['peak_year']} 年最高（{la['peak_value']:.4f}），"
-        f"{b} 在 {lb['peak_year']} 年最高（{lb['peak_value']:.4f}）。",
-        f"- **期间均值（{rdata['first_year']}—{rdata['latest_year']}）**：{a} {la['mean']:.4f}，{b} {lb['mean']:.4f}。",
+        f"- **各自最高年份**：{a} 在 {la['peak_year']} 年最高（{_d2(la['peak_value'])}），"
+        f"{b} 在 {lb['peak_year']} 年最高（{_d2(lb['peak_value'])}）。",
+        f"- **期间均值（{rdata['first_year']}—{rdata['latest_year']}）**：{a} {_d2(la['mean'])}，{b} {_d2(lb['mean'])}。",
     ]
 
     # 2) 外部条件差异
@@ -1001,7 +1079,12 @@ def pair_conclusion(pair, rdata, model_df, main_vars, corr_df=None, evidence=Non
             if pd.notna(coef) and pd.notna(pv):
                 flag = "统计显著" if pv < 0.05 else "不显著"
                 sign = "+" if coef >= 0 else ""
-                seg.append(f"控制地区和年份差异后回归系数 {sign}{float(coef):.3f}（p={float(pv):.3f}，{flag}）")
+                ci_txt = ""
+                if "ci_lower" in m.index and "ci_upper" in m.index:
+                    lo, hi = pd.to_numeric(m.get("ci_lower"), errors="coerce"), pd.to_numeric(m.get("ci_upper"), errors="coerce")
+                    if pd.notna(lo) and pd.notna(hi):
+                        ci_txt = f"，95%CI [{float(lo):.3f}, {float(hi):.3f}]"
+                seg.append(f"控制地区和年份差异后回归系数 {sign}{float(coef):.3f}{ci_txt}（p={float(pv):.3f}，{flag}）")
             elif pd.notna(coef):
                 seg.append(f"回归系数 {float(coef):.3f}")
         if seg:
@@ -1085,6 +1168,7 @@ SHORT_STEP_LABELS = {
     "merge_external_panel": "外部数据",
     "run_descriptive_analysis": "描述统计",
     "run_preregistered_models": "差异分析",
+    "run_robustness_checks": "稳健性检查",
     "export_research_package": "导出研究包",
 }
 
@@ -1112,47 +1196,48 @@ def render_workspace():
     next_step = next((s for s in STEP_ORDER
                       if step_states.get(s, {}).get("state") in ("not_run", "stale", "error")), None)
 
-    page_options = ["研究结果", "语料检查", "文本测量", "外部数据", "差异分析", "原文证据", "设置与导出"]
     page_key = f"workspace_page_{project_key}"
-    default_page = "研究结果" if (doc_metrics is not None and len(doc_metrics)) else "语料检查"
+    default_page = "研究概览" if (doc_metrics is not None and len(doc_metrics)) else "数据生产"
     # 页面状态显式写入 session_state 后再创建 pills：切换项目、执行按钮后都不会被重置回首页
-    if st.session_state.get(page_key) not in page_options:
-        st.session_state[page_key] = default_page
+    cur_page = st.session_state.get(page_key)
+    if cur_page in OLD_PAGE_MAP:  # 兼容旧版 7 页面的会话状态
+        cur_page = OLD_PAGE_MAP[cur_page]
+    if cur_page not in PAGE_OPTIONS:
+        cur_page = default_page
+    st.session_state[page_key] = cur_page
     pending_goto = st.session_state.pop("_goto", None)
     if isinstance(pending_goto, dict) and pending_goto.get("key") == page_key \
-            and pending_goto.get("page") in page_options:
+            and pending_goto.get("page") in PAGE_OPTIONS:
         st.session_state[page_key] = pending_goto["page"]
-    wpage = st.pills("项目页面", page_options, selection_mode="single", key=page_key)
-    if wpage not in page_options:
+    wpage = st.pills("项目页面", PAGE_OPTIONS, selection_mode="single", key=page_key)
+    if wpage not in PAGE_OPTIONS:
         wpage = default_page
 
-    # ---------- 流程步骤条 ----------
-    chips = []
-    for i, s in enumerate(STEP_ORDER, 1):
-        stt = step_states.get(s, {}).get("state", "not_run")
-        chips.append(
-            f'<div class="pa-step {stt}"><div class="num">{i}</div>'
-            f'<div><div class="name">{SHORT_STEP_LABELS.get(s, s)}</div>'
-            f'<div class="st">{STATE_ICON.get(stt, "")} {STATE_CN.get(stt, stt)}</div></div></div>')
-    st.markdown('<div class="pa-steps">' + "".join(chips) + "</div>", unsafe_allow_html=True)
-    if next_step:
-        st.button(f"下一步：{STEP_LABELS.get(next_step, next_step)} →",
-                  key=f"btn_next_step_{project_key}", type="primary",
-                  on_click=_goto_callback, args=(page_key, PAGE_FOR_STEP[next_step]))
     if stale_steps:
         detail = "；".join(f"{SHORT_STEP_LABELS.get(s, s)}（{step_states[s]['reason']}）" for s in stale_steps)
-        st.warning("以下步骤的结果已过期，页面或导出中的对应数据仍是旧版本，请重新运行：" + detail
-                   + "。")
+        st.warning("以下步骤的结果已过期，当前页面与导出仍基于旧版本，请重新运行：" + detail + "。")
 
-    # ================= 研究结果 =================
-    if wpage == "研究结果":
+    # ================= 研究概览 =================
+    if wpage == "研究概览":
+        chips = []
+        for i, s in enumerate(STEP_ORDER, 1):
+            stt = step_states.get(s, {}).get("state", "not_run")
+            chips.append(
+                f'<div class="pa-step {stt}"><div class="num">{i}</div>'
+                f'<div><div class="name">{SHORT_STEP_LABELS.get(s, s)}</div>'
+                f'<div class="st">{STATE_ICON.get(stt, "")} {STATE_CN.get(stt, stt)}</div></div></div>')
+        st.markdown('<div class="pa-steps">' + "".join(chips) + "</div>", unsafe_allow_html=True)
+        if next_step:
+            st.button(f"下一步：{STEP_LABELS.get(next_step, next_step)} →",
+                      key=f"btn_next_step_{project_key}", type="primary",
+                      on_click=_goto_callback, args=(page_key, PAGE_FOR_STEP[next_step]))
         rdata = reporting.prepare_report_data(protocol, WORK_ROOT)
         if rdata.get("stale_note"):
             st.warning(rdata["stale_note"])
         if not rdata["ready"]:
-            st.info("还没有可展示的地区—年份结果。请按顺序完成：语料检查 → 文本测量 → 外部数据（可选） → 差异分析（可选）。")
+            st.info("还没有可展示的地区—年份结果。按步骤完成数据生产后，这里会自动生成概览与结论。")
             if next_step:
-                st.button(f"开始：{STEP_LABELS.get(next_step, next_step)}（前往“{PAGE_FOR_STEP[next_step]}”）",
+                st.button(f"开始：{STEP_LABELS.get(next_step, next_step)} →",
                           key=f"btn_go_next_empty_{project_key}", type="primary",
                           on_click=_goto_callback, args=(page_key, PAGE_FOR_STEP[next_step]))
             if doc_metrics is not None and len(doc_metrics):
@@ -1161,7 +1246,7 @@ def render_workspace():
                 dm["_v"] = pd.to_numeric(dm.get("topic_per_10k"), errors="coerce")
                 m1, m2, m3 = st.columns(3)
                 m1.metric("文档数", len(dm))
-                m2.metric("每万字密度均值", f"{dm['_v'].mean():.4f}" if dm["_v"].notna().any() else "—")
+                m2.metric("每万字密度均值", _d2(dm['_v'].mean()) if dm["_v"].notna().any() else "—")
                 m3.metric("零命中文档", int((pd.to_numeric(dm.get("keyword_hits"), errors="coerce").fillna(0) == 0).sum()))
                 show_cols = [c for c in ["doc_id", "region", "year", "keyword_hits", "effective_char_count",
                                          "topic_per_10k", "file_name"] if c in dm.columns]
@@ -1169,14 +1254,6 @@ def render_workspace():
                     st.dataframe(display_table(dm.sort_values("_v", ascending=False).head(30), show_cols),
                                  width="stretch", hide_index=True)
                 st.caption("完整结果与静态图已保存在 outputs/ 目录，并会随研究包一起导出。给文档加上年份/地区标签后才会出现地区—年份页面。")
-            st.markdown(
-                "**地区—年份页面将生成什么？**\n"
-                "- 整体趋势：各年度均值、中位数与分布变化；\n"
-                "- 地区差异：各省在同一年的排序、四大区域对比、省份×年份热力图；\n"
-                "- 年份变化：各省首尾年份变化幅度；\n"
-                "- 差异因素：结合 GDP、财政、研发等外部数据，分析相关性、回归关联和因果解释边界；\n"
-                "- 两省对比：任选两个省份，比较重视程度、时间变化、外部条件，并给出原文依据。"
-            )
         else:
             topic_name = topic.get("name", "")
             panel = rdata["panel"]
@@ -1187,11 +1264,37 @@ def render_workspace():
             first_year = rdata["first_year"]
             model_tbl = read_csv(OUTPUTS / "association_model.csv")
             corr = read_csv(OUTPUTS / "association_correlations.csv")
+            try:
+                fit_path = OUTPUTS / "association_fit.json"
+                fit_info = json.loads(fit_path.read_text(encoding="utf-8")) if fit_path.exists() else None
+            except Exception:
+                fit_info = None
             ext_vars = rdata["ext_vars"]
             preferred = [v for v in ["gdp_per_capita", "rd_intensity", "fiscal_per_capita"] if v in ext_vars]
             main_vars = preferred if preferred else ext_vars[:4]
 
-            st.caption(f"数据范围：{panel['region'].nunique()} 个地区，{first_year}—{latest_year} 年。以下各节按年份分开比较。")
+            # ---------- 一屏摘要：关键数字磁贴 ----------
+            ys_last = year_stats.sort_values("year").iloc[-1] if len(year_stats) else None
+            lr = rdata["latest_rank"]
+            top_row = lr.iloc[0] if lr is not None and len(lr) else None
+            bot_row = lr.iloc[-1] if lr is not None and len(lr) else None
+            k1, k2, k3, k4 = st.columns(4)
+            if ys_last is not None:
+                k1.metric(f"{int(ys_last['year'])} 年均值（每万字）", _d2(ys_last["mean"]),
+                          help="该年各省每万字密度的算术平均；密度 = 关键词命中次数 ÷ 有效正文字数 × 10000")
+            if top_row is not None:
+                k2.metric(f"最高省份｜{top_row['region']}", _d2(top_row["topic_per_10k"]),
+                          help=f"{latest_year} 年每万字密度最高")
+            if bot_row is not None:
+                k3.metric(f"最低省份｜{bot_row['region']}", _d2(bot_row["topic_per_10k"]),
+                          help=f"{latest_year} 年每万字密度最低；0 表示未命中任何关键词")
+            if prov_summary is not None and len(prov_summary):
+                ch = prov_summary.sort_values("变化量", ascending=False).iloc[0]
+                k4.metric(f"变化最大｜{ch['地区']}", f"{float(ch['变化量']):+.2f}",
+                          help=f"{first_year} → {latest_year} 年密度变化（每万字）")
+            zero_now = int(ys_last["zero_count"]) if ys_last is not None else 0
+            st.caption(f"数据范围：{panel['region'].nunique()} 个地区，{first_year}—{latest_year} 年；"
+                       f"{latest_year} 年零命中省份 {zero_now} 个。以下各节按年份分开比较。")
             sections = ["一、整体趋势", "二、地区差异", "三、年份变化", "四、差异因素", "五、两省对比"]
             sec = st.segmented_control("报告分区", sections, default=sections[0],
                                        key=f"result_section_{project_key}")
@@ -1291,11 +1394,13 @@ def render_workspace():
             # ---------- 四、差异因素 ----------
             elif sec == sections[3]:
                 st.subheader("四、差异因素分析（相关、回归与因果边界）")
-                st.caption("相关按年分别计算；回归控制地区和年份差异；结论框可上下滚动。")
+                st.caption("相关按年分别计算；回归控制地区和年份差异。")
                 if not ext_vars:
-                    st.info("尚未导入外部数据。请到“外部数据”上传 GDP、财政、研发等表格并完成融合。")
+                    st.info("尚未导入外部数据。请到“外部与关联”页上传 GDP、财政、研发等表格并完成融合和分析。")
                 else:
-                    render_result_card(factor_conclusion(model_tbl, corr, topic_name=topic_name), "result_card_factors", "本节结论")
+                    render_result_card(factor_brief(model_tbl, corr, fit_info), "result_card_factors", "本节结论")
+                    with st.expander("查看详细解读（相关性、回归设定、机制说明与因果边界）"):
+                        st.markdown(factor_conclusion(model_tbl, corr, topic_name=topic_name, fit_info=fit_info))
                     view4 = st.segmented_control("图表视图", ["相关程度", "变量散点图"],
                                                  default="相关程度", key=f"factor_view_{project_key}")
                     if view4 == "变量散点图":
@@ -1342,11 +1447,11 @@ def render_workspace():
             # ---------- 五、两省对比 ----------
             else:
                 st.subheader("五、两省对比与原因分析")
-                st.caption("选两个省份，对比趋势、外部条件与原文依据；结论框可上下滚动。")
+                st.caption("选两个省份，对比趋势、外部条件与原文依据。")
                 regions = sorted(panel["region"].dropna().unique().tolist())
-                lr = rdata["latest_rank"]
-                top_default = lr.iloc[0]["region"] if len(lr) else regions[0]
-                bottom_default = lr.iloc[-1]["region"] if len(lr) else regions[-1]
+                lr2 = rdata["latest_rank"]
+                top_default = lr2.iloc[0]["region"] if len(lr2) else regions[0]
+                bottom_default = lr2.iloc[-1]["region"] if len(lr2) else regions[-1]
                 pc1, pc2, pc3 = st.columns(3)
                 a = pc1.selectbox("省份 A", regions, index=regions.index(top_default),
                                   key=f"pair_a_{project_key}")
@@ -1360,9 +1465,24 @@ def render_workspace():
                     st.warning("请选择两个不同的省份。")
                 else:
                     pair = reporting.pair_summary(rdata, a, b, pair_factor)
-                    render_result_card(pair_conclusion(pair, rdata, model_tbl, main_vars, corr_df=corr,
-                                                       evidence=evidence, topic_name=topic_name),
-                                       "result_card_pair", "本节结论")
+                    # 双栏对照磁贴
+                    la, lb = pair.get("a"), pair.get("b")
+                    if la and lb:
+                        ca, cb = st.columns(2)
+                        for col, prov, dd in [(ca, a, la), (cb, b, lb)]:
+                            with col:
+                                with st.container(border=True):
+                                    st.markdown(f"**{prov}**")
+                                    x1, x2, x3 = st.columns(3)
+                                    x1.metric("最新密度", _d2(dd["latest"]), help=f"{latest_year} 年每万字密度")
+                                    x2.metric("峰值年份", f"{dd['peak_year']}", help=f"峰值 {_d2(dd['peak_value'])}")
+                                    x3.metric("期间均值", _d2(dd["mean"]))
+                                    fm_txt = f"{dd['first_mention']} 年" if dd.get("first_mention") else "未提及"
+                                    st.caption(f"首次提及：{fm_txt}")
+                    render_result_card(pair_brief(pair), "result_card_pair", "本节结论")
+                    with st.expander("查看完整对比解读（形成过程、外部条件、统计证据、机制与原文依据）"):
+                        st.markdown(pair_conclusion(pair, rdata, model_tbl, main_vars, corr_df=corr,
+                                                    evidence=evidence, topic_name=topic_name))
                     views = ["两省趋势", "全国散点位置"] + (["外部因素趋势"] if main_vars else [])
                     view5 = st.segmented_control("图表视图", views, default="两省趋势",
                                                  key=f"pair_view_{project_key}")
@@ -1413,11 +1533,14 @@ def render_workspace():
                                         for s in sents:
                                             st.markdown(f"  > {s}")
 
-    # ================= 语料检查 =================
-    if wpage == "语料检查":
-        st.subheader("语料检查")
-        st.caption("检查文本识别、重复、缺失和异常。")
-        if st.button("运行语料检查", type="primary", key="btn_ingest"):
+    # ================= 数据生产（步骤 1 语料检查 + 步骤 2 文本测量） =================
+    if wpage == "数据生产":
+        st.subheader("步骤 1 · 语料检查")
+        st.caption("扫描、解析、去重与异常检查；缺失登记不填 0，中央/上级文本单列。")
+        st1_state = step_states.get("ingest_and_validate_corpus", {}).get("state", "not_run")
+        st.caption(f"当前状态：{STATE_ICON.get(st1_state, '')} {STATE_CN.get(st1_state, st1_state)}")
+        if st.button("运行语料检查" if st1_state in ("not_run", "stale", "error") else "重新运行语料检查",
+                     type="primary", key="btn_ingest"):
             with st.spinner("正在检查语料…"):
                 res = agent.run_step("ingest_and_validate_corpus")
             show_step_result(res)
@@ -1428,45 +1551,58 @@ def render_workspace():
             n_central = int((manifest["include_status"] == "excluded_central").sum())
             c1, c2, c3 = st.columns(3)
             c1.metric("扫描文件", n_files)
-            c2.metric("纳入分析", n_included)
-            c3.metric("中央/上级单列", n_central)
-            st.subheader("语料清单")
-            st.dataframe(display_table(manifest, ["doc_id", "region", "year", "file_name",
-                                                  "effective_char_count", "include_status", "issue_message"]),
-                         width="stretch", height=340, hide_index=True)
+            c2.metric("纳入分析", n_included, help="有效且通过质量检查的文档，含中央/上级单列文本")
+            c3.metric("中央/上级单列", n_central, help="如国务院文本：单独保存，不进入地区面板与回归")
             manual = read_csv(OUTPUTS / "manual_review.csv")
             if manual is not None and len(manual):
-                st.warning(f"有 {len(manual)} 条记录需要处理。")
-                st.dataframe(display_table(manual, ["doc_id", "region", "year", "file_name",
-                                                     "include_status", "issue_type", "issue_message"]),
-                             width="stretch", hide_index=True)
+                st.warning(f"有 {len(manual)} 条记录需要处理，可在下方清单中查看原因。")
+            with st.expander(f"查看语料清单（{len(manifest)} 行）"):
+                st.dataframe(display_table(manifest, ["doc_id", "region", "year", "file_name",
+                                                      "effective_char_count", "include_status", "issue_message"]),
+                             width="stretch", height=300, hide_index=True)
+                if manual is not None and len(manual):
+                    st.markdown(f"**需处理记录（{len(manual)} 条）**")
+                    st.dataframe(display_table(manual, ["doc_id", "region", "year", "file_name",
+                                                         "include_status", "issue_type", "issue_message"]),
+                                 width="stretch", hide_index=True)
         else:
-            st.info("尚未生成语料清单，请点击上方按钮。")
+            st.caption("尚未检查语料。点击上方按钮开始步骤 1。")
         report = read_text(OUTPUTS / "data_quality_report.md")
         if report:
             with st.expander("查看完整质量报告"):
                 st.markdown(report)
 
     # ================= 文本测量 =================
-    if wpage == "文本测量":
-        st.subheader("文本测量")
-        st.caption("按关键词计算每万字密度、是否提及和议题句占比。")
-        if st.button("运行文本测量", type="primary", key="btn_metrics"):
+    if wpage == "数据生产":
+        st.divider()
+        st.subheader("步骤 2 · 文本测量")
+        st.caption("词典法：每万字密度 = 关键词命中次数 ÷ 有效正文字数 × 10000；最长匹配、不重复计数、全半角与大小写归一。")
+        st2_state = step_states.get("build_attention_dataset", {}).get("state", "not_run")
+        st.caption(f"当前状态：{STATE_ICON.get(st2_state, '')} {STATE_CN.get(st2_state, st2_state)}")
+        if st.button("运行文本测量" if st2_state in ("not_run", "stale", "error") else "重新运行文本测量",
+                     type="primary", key="btn_metrics"):
             with st.spinner("正在计算…"):
                 res = agent.run_step("build_attention_dataset")
             show_step_result(res)
             doc_metrics = read_csv(PROCESSED / "doc_metrics.csv")
             evidence = read_csv(PROCESSED / "topic_evidence.csv")
         if doc_metrics is not None and len(doc_metrics):
-            st.subheader("每篇文本的测量结果")
-            st.dataframe(display_table(doc_metrics, ["doc_id", "region", "year", "sample_group",
-                                                      "keyword_hits", "effective_char_count",
-                                                      "topic_per_10k", "mentioned", "topic_sentence_share"]),
-                         width="stretch", height=340, hide_index=True)
-            st.code("每万字密度 = 关键词命中次数 ÷ 有效字数 × 10000")
+            dm = doc_metrics.copy()
+            dm["_v"] = pd.to_numeric(dm.get("topic_per_10k"), errors="coerce")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("文档数", len(dm))
+            m2.metric("每万字密度均值", _d2(dm["_v"].mean()) if dm["_v"].notna().any() else "—")
+            m3.metric("零命中文档", int((pd.to_numeric(dm.get("keyword_hits"), errors="coerce").fillna(0) == 0).sum()),
+                      help="有效文本但未命中任何关键词的文档；与缺失区分")
+            m4.metric("关键词数", len(protocol.get("keywords") or []), help="当前协议中的关键词数量")
             st.caption("有效字数只统计汉字、字母和数字；关键词按最长匹配、不重复计数。")
             st.download_button("下载文本测量数据（CSV）", doc_metrics.to_csv(index=False).encode("utf-8-sig"),
                                file_name="doc_metrics.csv")
+            with st.expander(f"查看每篇文本的测量结果（{len(doc_metrics)} 行）"):
+                st.dataframe(display_table(doc_metrics, ["doc_id", "region", "year", "sample_group",
+                                                          "keyword_hits", "effective_char_count",
+                                                          "topic_per_10k", "mentioned", "topic_sentence_share"]),
+                             width="stretch", height=300, hide_index=True)
             ry_show = read_csv(PROCESSED / "region_year_metrics.csv")
             if ry_show is not None and len(ry_show):
                 with st.expander(f"地区—年份数据（{len(ry_show)} 行）"):
@@ -1476,16 +1612,58 @@ def render_workspace():
                     st.dataframe(display_table(evidence.head(200), ["doc_id", "region", "year", "keyword",
                                                                      "hit_count", "file_name", "evidence_sentences"]),
                                  width="stretch", hide_index=True)
-        else:
-            st.info("尚未生成测量结果，请先完成语料检查。")
 
-    # ================= 外部数据 =================
-    if wpage == "外部数据":
-        st.subheader("外部数据")
+            # ---------- 测量验证：人工金标准（可选） ----------
+            with st.expander("测量验证（人工金标准）：抽查标注并计算 Kappa / F1"):
+                st.caption("分层抽取文档生成标注表 → 人工判断每篇是否讨论本议题（human_is_topic 填 1 或 0）"
+                           "→ 上传后计算与关键词法 mentioned 的精确率、召回率、F1 和 Cohen's Kappa。")
+                if st.button("生成验证样本（CSV）", key="btn_val_sample"):
+                    rv = validation.build_validation_sample(protocol, WORK_ROOT, n_docs=30)
+                    if rv.get("status") == "error":
+                        st.error("；".join(rv.get("errors") or ["生成失败"]))
+                    else:
+                        st.success(f"已生成 {rv['counts']['sampled_docs']} 篇分层样本（命中/未命中约各半），请下载标注后上传。")
+                sample_path = OUTPUTS / "validation_sample.csv"
+                if sample_path.exists():
+                    st.download_button("下载验证样本（CSV）", sample_path.read_bytes(),
+                                       file_name="validation_sample.csv", key="dl_val_sample")
+                val_up = st.file_uploader("上传已标注的验证样本（CSV，human_is_topic 列填 1/0）",
+                                          type=["csv"], key="val_uploader")
+                if val_up is not None:
+                    try:
+                        vdf = pd.read_csv(io.BytesIO(val_up.getvalue()))
+                        rv = validation.evaluate_validation(protocol, WORK_ROOT, df=vdf)
+                        if rv.get("status") == "error":
+                            st.error("；".join(rv.get("errors") or ["评估失败"]))
+                        else:
+                            c = rv.get("counts", {})
+                            v1, v2, v3, v4 = st.columns(4)
+                            v1.metric("Cohen's Kappa", "—" if c.get("kappa") is None else f"{c['kappa']:.3f}")
+                            v2.metric("F1", "—" if c.get("f1") is None else f"{c['f1']:.3f}")
+                            v3.metric("精确率", "—" if c.get("precision") is None else f"{c['precision']:.3f}")
+                            v4.metric("召回率", "—" if c.get("recall") is None else f"{c['recall']:.3f}")
+                            if rv.get("warnings"):
+                                st.warning("；".join(rv["warnings"]))
+                            else:
+                                st.success("验证报告已生成并保存，随研究包导出。")
+                    except Exception as e:
+                        st.error(f"读取或评估失败：{e}")
+                val_report = read_text(OUTPUTS / "validation_report.md")
+                if val_report:
+                    with st.expander("查看测量验证报告"):
+                        st.markdown(val_report)
+        else:
+            st.caption("尚未生成测量结果，请先完成步骤 1 语料检查。")
+
+    # ================= 外部与关联（步骤 3 外部数据 + 步骤 4 差异分析 + 步骤 5 稳健性） =================
+    if wpage == "外部与关联":
+        st.subheader("步骤 3 · 外部数据")
         ext_dir = WORK_ROOT / protocol["external_data"]["dir"]
-        st.caption("导入 GDP、财政、研发等地区—年份数据并融合。")
+        st.caption("导入 GDP、财政、研发等地区—年份数据（需含 province/region 与 year 列），按地区—年份融合到测量面板；缺失不插值、不填 0。")
+        st3_state = step_states.get("merge_external_panel", {}).get("state", "not_run")
+        st.caption(f"当前状态：{STATE_ICON.get(st3_state, '')} {STATE_CN.get(st3_state, st3_state)}")
         ext_files = sorted([p.name for p in ext_dir.glob("*") if p.suffix.lower() in (".csv", ".xlsx", ".xls")]) if ext_dir.is_dir() else []
-        st.write("已导入文件：", ext_files if ext_files else "无")
+        st.caption("已导入文件：" + ("、".join(ext_files) if ext_files else "无"))
         if ext_files:
             with st.expander("管理已导入的外部数据文件"):
                 del_name = st.selectbox("选择文件", ext_files, key=f"ext_del_sel_{project_key}")
@@ -1493,16 +1671,15 @@ def render_workspace():
                 if st.button("删除所选文件", key=f"ext_del_btn_{project_key}", disabled=not del_ok):
                     try:
                         (ext_dir / del_name).unlink()
-                        st.success(f"已删除 {del_name}，请重新运行“开始融合”。")
+                        st.success(f"已删除 {del_name}，请重新运行融合。")
                         st.rerun()
                     except Exception as e:
                         st.error(f"删除失败：{e}")
         up = st.file_uploader("上传表格文件（CSV 或 XLSX）", type=["csv", "xlsx"], accept_multiple_files=True,
                               key="ext_uploader")
-        st.caption("表格需包含省份/地区列（province 或 region）与年份列（year）。"
-                   f"单次最多 {MAX_UPLOAD_FILES} 个文件、单文件不超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB。")
+        st.caption(f"单次最多 {MAX_UPLOAD_FILES} 个文件、单文件不超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB。")
         ec1, ec2, ec3 = st.columns(3)
-        if ec1.button("保存上传文件", key="btn_save_ext"):
+        if ec1.button("保存并融合", type="primary", key="btn_save_ext"):
             if not up:
                 st.warning("请先选择文件。")
             elif len(up) > MAX_UPLOAD_FILES:
@@ -1513,24 +1690,31 @@ def render_workspace():
                 ext_dir.mkdir(parents=True, exist_ok=True)
                 for f in up:
                     (ext_dir / Path(f.name).name).write_bytes(f.getvalue())
-                st.success(f"已保存 {len(up)} 个文件。")
+                with st.spinner("已保存文件，正在融合…"):
+                    res = agent.run_step("merge_external_panel")
+                st.session_state["_flash_success"] = (
+                    f"已保存 {len(up)} 个文件并完成融合（状态：{STATUS_CN.get(res.get('status'), res.get('status'))}）。"
+                    + ("；" + "；".join(res["warnings"]) if res.get("warnings") else ""))
                 st.rerun()
         if ec2.button("使用内置省域统计数据", key="btn_builtin_stats"):
             try:
                 resources.copy_stats_to_project(APP_ROOT, protocol, dest_root=WORK_ROOT)
-                st.success("已复制到项目外部数据目录。")
+                with st.spinner("已复制内置统计，正在融合…"):
+                    res = agent.run_step("merge_external_panel")
+                st.session_state["_flash_success"] = (
+                    f"已复制内置省域统计并完成融合（状态：{STATUS_CN.get(res.get('status'), res.get('status'))}）。")
                 st.rerun()
             except Exception as e:
-                st.error(f"复制失败：{e}")
-        if ec3.button("开始融合", type="primary", key="btn_merge_ext"):
+                st.error(f"复制或融合失败：{e}")
+        if ec3.button("重新融合", key="btn_merge_ext"):
             with st.spinner("正在融合…"):
                 res = agent.run_step("merge_external_panel")
             show_step_result(res)
             ready = read_csv(PROCESSED / "analysis_ready_panel.csv")
         if ready is not None and len(ready):
-            st.subheader("融合结果预览")
-            show_cols = [c for c in ready.columns if c not in ("protocol_version", "doc_sha256")]
-            st.dataframe(display_table(ready.head(200), show_cols), width="stretch", hide_index=True)
+            with st.expander(f"查看融合结果预览（{len(ready)} 行）"):
+                show_cols = [c for c in ready.columns if c not in ("protocol_version", "doc_sha256")]
+                st.dataframe(display_table(ready.head(200), show_cols), width="stretch", hide_index=True)
             st.download_button("下载融合后的数据（CSV）", ready.to_csv(index=False).encode("utf-8-sig"),
                                file_name="analysis_ready_panel.csv")
         ext_report = read_text(OUTPUTS / "external_merge_report.md")
@@ -1538,12 +1722,15 @@ def render_workspace():
             with st.expander("查看外部数据融合报告"):
                 st.markdown(ext_report)
 
-    # ================= 差异分析 =================
-    if wpage == "差异分析":
-        st.subheader("差异分析")
-        st.caption("分析外部变量与密度是否相关；相关按年分别计算，回归控制地区和年份差异；结果只作统计关联。")
+    # ================= 差异分析（接步骤 3 下方） =================
+    if wpage == "外部与关联":
+        st.divider()
+        st.subheader("步骤 4 · 差异分析")
+        st.caption("分年度相关（每年单独计算）+ 面板回归（控制地区与年份固定效应，按地区聚类稳健标准误）；结果只作统计关联，不代表因果。")
+        st4_state = step_states.get("run_preregistered_models", {}).get("state", "not_run")
+        st.caption(f"当前状态：{STATE_ICON.get(st4_state, '')} {STATE_CN.get(st4_state, st4_state)}")
         if ready is None or not len(ready):
-            st.info("请先在“外部数据”页导入数据并开始融合。")
+            st.info("请先完成上方步骤 3：导入或复制外部数据并完成融合。")
         else:
             candidates = [c for c in ready.columns
                           if c not in generic_flow.METRIC_EXCLUDE and not str(c).endswith("_dup")
@@ -1561,27 +1748,33 @@ def render_workspace():
             selected = st.multiselect("选择要分析的外部变量（默认已剔除高度共线列）", candidates,
                                       default=default_sel, format_func=var_cn,
                                       key=f"assoc_predictors_{project_key}")
-            if st.button("开始分析", type="primary", key="btn_assoc"):
+            if st.button("开始分析" if st4_state in ("not_run", "stale", "error") else "重新分析",
+                         type="primary", key="btn_assoc"):
                 saved_file.write_text(json.dumps(selected, ensure_ascii=False), encoding="utf-8")
                 with st.spinner("正在计算…"):
                     res = agent.run_step("run_preregistered_models")
                 show_step_result(res)
             model_tbl = read_csv(OUTPUTS / "association_model.csv")
             corr = read_csv(OUTPUTS / "association_correlations.csv")
-            render_result_card(factor_conclusion(model_tbl, corr, topic_name=topic.get("name", "")),
-                               "result_card_factors_detail", "本节结论")
-            corr = read_csv(OUTPUTS / "association_correlations.csv")
+            try:
+                fit_path = OUTPUTS / "association_fit.json"
+                fit_info = json.loads(fit_path.read_text(encoding="utf-8")) if fit_path.exists() else None
+            except Exception:
+                fit_info = None
+            render_result_card(factor_brief(model_tbl, corr, fit_info), "result_card_factors_detail", "本节结论")
+            with st.expander("查看详细解读（方法设定、机制说明与因果边界）"):
+                st.markdown(factor_conclusion(model_tbl, corr, topic_name=topic.get("name", ""), fit_info=fit_info))
             if corr is not None and len(corr):
-                st.markdown("**分年度相关（每年单独计算，不跨年合并）**")
-                c_show = corr.copy()
-                c_show["variable"] = c_show["variable"].map(var_cn)
-                st.dataframe(c_show.rename(columns={
-                    "variable": "变量", "n_years": "年份数", "median_r": "中位相关系数",
-                    "min_r": "最小相关系数", "max_r": "最大相关系数", "latest_year": "最新年份",
-                    "latest_r": "最新年份相关系数", "latest_p": "最新年份显著性"}),
-                    width="stretch", hide_index=True)
+                with st.expander("查看分年度相关表（每年单独计算，不跨年合并）"):
+                    c_show = corr.copy()
+                    c_show["variable"] = c_show["variable"].map(var_cn)
+                    st.dataframe(c_show.rename(columns={
+                        "variable": "变量", "n_years": "年份数", "median_r": "中位相关系数",
+                        "min_r": "最小相关系数", "max_r": "最大相关系数", "latest_year": "最新年份",
+                        "latest_r": "最新年份相关系数", "latest_p": "最新年份显著性"}),
+                        width="stretch", hide_index=True)
             if model_tbl is not None and len(model_tbl):
-                with st.expander("查看回归结果明细（控制地区和年份差异后）"):
+                with st.expander("查看回归结果明细（含 95% CI）"):
                     m_show = model_tbl[
                         ~model_tbl["term"].astype(str).str.startswith("C(") & (model_tbl["term"] != "Intercept")
                     ].copy()
@@ -1615,10 +1808,29 @@ def render_workspace():
                 st.caption("配置智能层后，可让 DeepSeek 在此生成解读草稿（可选）。")
             ai_text = read_text(OUTPUTS / "ai_interpretation.md")
             if ai_text:
-                render_result_card(ai_text, "result_card_ai", "解读草稿（AI 生成，供参考）")
+                with st.expander("查看 AI 解读草稿（仅供起稿参考，需人工核对）"):
+                    st.markdown(ai_text)
+
+        st.divider()
+        st.subheader("步骤 5 · 稳健性检查")
+        st.caption("检查结论是否依赖特定口径：替代指标（议题句占比 / 原始字符分母 / 提及文档占比）、"
+                   "留一关键词（逐个剔除关键词）、替代词典（相近参考词表）与报告长度诊断。")
+        st5_state = step_states.get("run_robustness_checks", {}).get("state", "not_run")
+        st.caption(f"当前状态：{STATE_ICON.get(st5_state, '')} {STATE_CN.get(st5_state, st5_state)}")
+        if st.button("运行稳健性检查" if st5_state in ("not_run", "stale", "error") else "重新运行稳健性检查",
+                     key="btn_robustness"):
+            with st.spinner("正在计算稳健性指标…"):
+                res = agent.run_step("run_robustness_checks")
+            show_step_result(res)
+        robust_report = read_text(OUTPUTS / "robustness_report.md")
+        if robust_report:
+            with st.expander("查看稳健性报告"):
+                st.markdown(robust_report)
 
     # ================= 原文证据 =================
     if wpage == "原文证据":
+        st.button("← 返回研究概览", key=f"btn_back_overview_{project_key}",
+                  on_click=_goto_callback, args=(page_key, "研究概览"))
         st.subheader("原文证据")
         st.caption("查看指标背后的原文句子和计算过程。")
         if evidence is None or not len(evidence):
@@ -1678,7 +1890,7 @@ def render_workspace():
                         m1, m2, m3, m4 = st.columns(4)
                         m1.metric("有效字数", int(d["effective_char_count"]))
                         m2.metric("关键词命中次数", int(d["keyword_hits"]))
-                        m3.metric("每万字密度", f"{float(d['topic_per_10k']):.4f}")
+                        m3.metric("每万字密度", _d2(d['topic_per_10k']), help="关键词命中次数 ÷ 有效正文字数 × 10000")
                         m4.metric("议题句占比", f"{float(d['topic_sentence_share']):.2%}")
                         st.caption(f"计算过程：{int(d['keyword_hits'])} ÷ {int(d['effective_char_count'])} × 10000 = {d['topic_per_10k']}；"
                                    f"议题句 {int(d['topic_sentence_count'])} / 总句数 {int(d['sentence_count'])}。")
@@ -1704,72 +1916,14 @@ def render_workspace():
 
     # ================= 设置与导出 =================
     if wpage == "设置与导出":
-        st.subheader("运行全部流程")
-        st.caption("按顺序执行：语料检查 → 文本测量 → 外部数据融合 → 描述统计 → 差异分析 → 导出。"
-                   "外部数据缺失时，融合与差异分析记为“等待数据”，不阻断核心流程与导出。")
-        preflight = []
-        if manifest is not None and len(manifest):
-            inc_n = int(manifest["include_status"].isin(["included", "excluded_central"]).sum())
-            preflight.append(f"语料清单已生成（纳入 {inc_n} 份）")
-        else:
-            preflight.append("语料清单尚未生成")
-        preflight.append(f"当前协议版本：{protocol.get('protocol_version', '')}")
-        preflight.append(f"词典指纹：{protocol.get('dictionary_fingerprint', '')}")
-        st.caption("预检：" + "；".join(preflight))
-        if st.button("运行全部流程", type="primary", key="btn_run_all"):
-            with st.spinner("正在运行…"):
-                summary = agent.run_all()
-            if summary["status"] == "error":
-                st.error(f"运行结束，总体状态：{STATUS_CN.get(summary['status'], summary['status'])}")
-            else:
-                st.success(f"运行结束，总体状态：{STATUS_CN.get(summary['status'], summary['status'])}"
-                           + ("（有提示或部分步骤等待数据，请查看下方说明）" if summary["status"] == "warning" else ""))
-            for k, res in summary["steps"].items():
-                st.write(f"- {STEP_LABELS.get(k, k)}：{STATUS_CN.get(res.get('status'), res.get('status'))}")
-                if res.get("errors"):
-                    st.caption("  错误：" + "；".join(res["errors"]))
-            run_log = agent.read_run_log()
-        run_log = agent.read_run_log()
-        if run_log:
-            with st.expander(f"查看运行记录（最近更新 {run_log.get('run_at', '')}）"):
-                rows = []
-                for k in STEP_ORDER:
-                    res = run_log.get("steps", {}).get(k)
-                    if res:
-                        rows.append({"步骤": STEP_LABELS.get(k, k),
-                                     "状态": STATUS_CN.get(res.get("status"), res.get("status")),
-                                     "提示": "；".join(res.get("warnings", [])),
-                                     "错误": "；".join(res.get("errors", []))})
-                st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-        with st.expander("查看全部研究项目"):
-            projects_table(active_path)
-
-        st.divider()
-        st.subheader("研究设置")
-        st.caption("修改关键词或研究问题后，旧版本会保存历史快照，已有结果会被标记为“已过期”，需要重新运行后续步骤。")
-        kws_now = "、".join(protocol.get("keywords") or [])
-        with st.form("edit_project"):
-            q_val = st.text_area("研究问题", value=topic.get("research_question", ""), height=80)
-            k_val = st.text_area("关键词（逗号、顿号或换行分隔）", value=kws_now, height=110)
-            saved_form = st.form_submit_button("保存修改", type="primary")
-        if saved_form:
-            try:
-                protocols.update_research_question(active_path, research_question=q_val, definition=topic.get("definition", ""))
-                protocols.update_keywords(active_path, protocols.parse_keywords(k_val))
-                st.success("已保存（协议修订号与指纹已更新；如关键词有变化，请重新运行文本测量及之后的步骤）。")
-                st.rerun()
-            except Exception as e:
-                st.error(f"保存失败：{e}")
-        hist = protocols.list_protocol_history(active_path)
-        if hist:
-            with st.expander(f"历史版本快照（{len(hist)} 个）"):
-                for h in hist:
-                    st.caption(h.name)
-        st.caption(f"语料来源：{safe_path_text(protocol['ingest']['corpus_dir'])}")
-
-        st.divider()
-        st.subheader("导出研究包")
-        st.caption("打包当前项目的协议副本、数据、图表、报告和运行记录（不会包含其他项目的配置）。")
+        st.subheader("步骤 6 · 导出研究包")
+        st.caption("打包当前项目的协议副本、数据、图表、报告、验证与稳健性结果、运行记录（不会包含其他项目的配置）。")
+        done_ok = sum(1 for s in STEP_ORDER
+                      if step_states.get(s, {}).get("state") in ("ok", "warning"))
+        status_line = f"流程状态：{done_ok}/{len(STEP_ORDER)} 步已完成或完成（有提示）"
+        if stale_steps:
+            status_line += f"；{len(stale_steps)} 步已过期"
+        st.caption(status_line)
         if stale_steps:
             st.warning("有步骤结果已过期，此时导出会在包内附带 STALE_WARNING.md 提示；建议先重新运行过期步骤。")
         if st.button("导出研究包", type="primary", key="btn_export"):
@@ -1781,8 +1935,74 @@ def render_workspace():
         if zip_path.exists():
             st.download_button("下载研究包（ZIP）", zip_path.read_bytes(), file_name="research_package.zip")
             files = sorted(str(p.relative_to(pkg_path)).replace("\\", "/") for p in pkg_path.rglob("*") if p.is_file())
-            with st.expander("查看文件列表"):
+            with st.expander(f"查看文件列表（{len(files)} 个文件）"):
                 st.write("\n".join(f"- {f}" for f in files))
+
+        st.divider()
+        with st.expander("研究设置：研究问题、假设与关键词（修改后旧结果会标记为已过期）"):
+            kws_now = "、".join(protocol.get("keywords") or [])
+            with st.form("edit_project"):
+                q_val = st.text_area("研究问题", value=topic.get("research_question", ""), height=80)
+                h_val = st.text_area("研究假设（可选，作为预注册记录随研究包导出）",
+                                     value=topic.get("hypotheses", ""), height=90)
+                k_val = st.text_area("关键词（逗号、顿号或换行分隔）", value=kws_now, height=110)
+                saved_form = st.form_submit_button("保存修改", type="primary")
+            if saved_form:
+                try:
+                    protocols.update_research_question(active_path, research_question=q_val,
+                                                       definition=topic.get("definition", ""), hypotheses=h_val)
+                    protocols.update_keywords(active_path, protocols.parse_keywords(k_val))
+                    st.success("已保存（协议修订号与指纹已更新；如关键词有变化，请重新运行文本测量及之后的步骤）。")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"保存失败：{e}")
+            hist = protocols.list_protocol_history(active_path)
+            if hist:
+                with st.expander(f"历史版本快照（{len(hist)} 个）"):
+                    for h in hist:
+                        st.caption(h.name)
+            st.caption(f"协议版本：{protocol.get('protocol_version', '')} ｜ 修订号：r{protocol.get('protocol_revision', 1)} ｜ "
+                       f"词典指纹：{protocol.get('dictionary_fingerprint', '')}")
+            st.caption(f"语料来源：{safe_path_text(protocol['ingest']['corpus_dir'])}")
+
+        st.divider()
+        with st.expander("高级：一键重跑全部步骤（含分步进度与运行记录）"):
+            st.caption("按顺序执行：语料检查 → 文本测量 → 外部融合 → 描述统计 → 差异分析 → 稳健性检查 → 导出。"
+                       "外部数据缺失时，融合与差异分析记为“等待数据”，不阻断核心流程与导出。")
+            preflight = []
+            if manifest is not None and len(manifest):
+                inc_n = int(manifest["include_status"].isin(["included", "excluded_central"]).sum())
+                preflight.append(f"语料清单已生成（纳入 {inc_n} 份）")
+            else:
+                preflight.append("语料清单尚未生成")
+            preflight.append(f"当前协议版本：{protocol.get('protocol_version', '')}")
+            st.caption("预检：" + "；".join(preflight))
+            if st.button("运行全部流程", key="btn_run_all"):
+                with st.status("正在运行全部流程…", expanded=True) as status_box:
+                    def _progress(step, res):
+                        txt = STATUS_CN.get(res.get("status"), res.get("status"))
+                        status_box.write(f"{STATE_ICON.get(res.get('status'), '')} {SHORT_STEP_LABELS.get(step, step)}：{txt}")
+                    summary = agent.run_all(progress_cb=_progress)
+                    status_box.update(
+                        label=f"运行结束，总体状态：{STATUS_CN.get(summary['status'], summary['status'])}",
+                        state="error" if summary["status"] == "error" else "complete", expanded=False)
+                for k, res in summary["steps"].items():
+                    if res.get("errors"):
+                        st.caption(f"{STEP_LABELS.get(k, k)} 错误：" + "；".join(res["errors"]))
+            run_log = agent.read_run_log()
+            if run_log:
+                st.markdown(f"**最近运行记录**（{run_log.get('run_at', '')}）")
+                rows = []
+                for k in STEP_ORDER:
+                    res = run_log.get("steps", {}).get(k)
+                    if res:
+                        rows.append({"步骤": STEP_LABELS.get(k, k),
+                                     "状态": STATUS_CN.get(res.get("status"), res.get("status")),
+                                     "提示": "；".join(res.get("warnings", [])),
+                                     "错误": "；".join(res.get("errors", []))})
+                st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        with st.expander("查看全部研究项目"):
+            projects_table(active_path)
 
         st.divider()
         with st.expander("删除当前研究（谨慎操作）"):

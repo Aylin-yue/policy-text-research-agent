@@ -91,6 +91,9 @@ def input_signature(protocol, root, step):
         if generic:
             sig["association_predictors.json"] = _file_sha(proc / "association_predictors.json")
         return sig
+    if step == "run_robustness_checks":
+        return {n: _file_sha(proc / n) for n in
+                ["doc_metrics.csv", "region_year_metrics.csv", "topic_evidence.csv"]}
     return {}
 
 
