@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Ping deployed app
         run: |
-          curl -sS -L --max-time 110 -o /dev/null \
+          curl -sS -L --max-redirs 10 --max-time 110 \
+            -c /tmp/streamlit_cookies.txt -b /tmp/streamlit_cookies.txt \
+            -A "Mozilla/5.0" -o /dev/null \
             -w "HTTP %{http_code} in %{time_total}s\n" \
             "https://policy-text-research-agent-hl5z7laeum64kctcwfaple.streamlit.app/"
