@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pandas as pd
-import plotly.express as px
 import streamlit as st
 
 from workflows import generic as generic_flow
@@ -777,6 +776,7 @@ def province_quotes(evidence, province, max_items=2):
 
 
 def render_workspace():
+    import plotly.express as px
     st.title(topic.get("name", "研究项目"))
     if topic.get("research_question"):
         st.caption(f"研究问题：{topic['research_question']}")

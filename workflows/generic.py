@@ -6,17 +6,20 @@ import re
 from collections import Counter
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from workflows.cleaning import clean_text, compute_metrics, effective_char_count
 from workflows.ingest import MANIFEST_COLS, normalize_region, read_document, sha256_file
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Arial Unicode MS"]
-plt.rcParams["axes.unicode_minus"] = False
+
+def _get_plt():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Arial Unicode MS"]
+    plt.rcParams["axes.unicode_minus"] = False
+    return plt
 
 DOC_METRIC_COLS = ["doc_id", "file_name", "region", "year", "sample_group", "keyword_hits",
                    "effective_char_count", "topic_per_10k", "mentioned", "sentence_count",
@@ -426,6 +429,7 @@ def run_generic_descriptive(protocol, project_root):
     outputs_dir = root / protocol["outputs"]["outputs_dir"]
     figures_dir = outputs_dir / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)
+    plt = _get_plt()
     doc_path = processed_dir / "doc_metrics.csv"
     ry_path = processed_dir / "region_year_metrics.csv"
     if not doc_path.exists():

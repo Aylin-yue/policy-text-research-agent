@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
 """描述统计、静态图与预设面板模型（statsmodels）。"""
 from pathlib import Path
-import numpy as np
 import pandas as pd
 import yaml
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 from workflows.ingest import PROVINCES
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Arial Unicode MS"]
-plt.rcParams["axes.unicode_minus"] = False
+
+def _get_plt():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Arial Unicode MS"]
+    plt.rcParams["axes.unicode_minus"] = False
+    return plt
 
 
 def run_descriptive(protocol, project_root):
@@ -20,6 +22,7 @@ def run_descriptive(protocol, project_root):
     outputs_dir = root / protocol["outputs"]["outputs_dir"]
     figures_dir = outputs_dir / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)
+    plt = _get_plt()
     panel_path = processed_dir / "province_year_attention.csv"
     if not panel_path.exists():
         return {"status": "error", "inputs": [str(panel_path)], "outputs": [],
