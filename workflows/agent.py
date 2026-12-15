@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import yaml
 
-from workflows import ingest, attention, external, analysis, export, generic
+from workflows import ingest, attention, external, analysis, export, generic, state
 
 STEP_ORDER = ["ingest_and_validate_corpus", "build_attention_dataset", "merge_external_panel",
               "run_descriptive_analysis", "run_preregistered_models", "export_research_package"]
@@ -74,7 +74,8 @@ class ResearchWorkflowAgent:
         return analysis.run_models(self.protocol, self.model_config_path, self.project_root)
 
     def export_research_package(self):
-        return export.run_export(self.protocol, self.project_root)
+        return export.run_export(self.protocol, self.project_root,
+                                 protocol_path=getattr(self, "protocol_path", None))
 
     def _relative_text(self, value):
         """日志与报告不保留本机绝对路径（避免暴露用户名等本地信息）。"""
@@ -102,15 +103,23 @@ class ResearchWorkflowAgent:
             protocol_rel = self.protocol_path.resolve().relative_to(self.project_root).as_posix()
         except ValueError:
             protocol_rel = self.protocol_path.name
+        log_path = outputs_dir / "run_log.json"
+        old_steps = {}
+        if log_path.exists():
+            try:
+                old_steps = json.loads(log_path.read_text(encoding="utf-8")).get("steps") or {}
+            except Exception:
+                old_steps = {}
+        merged_steps = dict(old_steps)
+        merged_steps.update(self._relative_text(self.results))
         log = {
             "run_at": datetime.now().isoformat(timespec="seconds"),
             "protocol_path": protocol_rel,
             "protocol_version": self.protocol.get("protocol_version"),
             "project_root": ".",
-            "steps": self._relative_text(self.results),
+            "steps": merged_steps,
         }
-        (outputs_dir / "run_log.json").write_text(
-            json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
+        log_path.write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def run_step(self, step_name):
         if step_name not in STEP_ORDER:
@@ -123,6 +132,10 @@ class ResearchWorkflowAgent:
             res = {"status": "error", "inputs": [], "outputs": [], "warnings": [],
                    "errors": [f"{type(e).__name__}: {e}"], "can_continue": False}
         self.results[step_name] = res
+        try:
+            state.save_step_state(self.protocol, self.project_root, step_name, res)
+        except Exception:
+            pass  # 状态记录失败不影响主流程
         self._save_log()
         return res
 
@@ -137,11 +150,16 @@ class ResearchWorkflowAgent:
                 res = {"status": "skipped", "inputs": [], "outputs": [],
                        "warnings": ["前置步骤未通过，跳过"], "errors": [], "can_continue": False}
                 self.results[step] = res
+                try:
+                    state.save_step_state(self.protocol, self.project_root, step, res)
+                except Exception:
+                    pass
                 continue
             res = self.run_step(step)
             # 外部数据缺失、模型等待数据不算阻断；只有 error 才阻断
             if res.get("status") == "error":
                 prereq_ok = False
+        self._save_log()
         statuses = {k: v.get("status") for k, v in self.results.items()}
         if any(s == "error" for s in statuses.values()):
             overall = "error"

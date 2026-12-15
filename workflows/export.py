@@ -4,6 +4,8 @@ import shutil, zipfile
 from pathlib import Path
 import pandas as pd
 
+from workflows import state as run_state
+
 
 def _copy_if_exists(src: Path, dst: Path):
     if src.exists() and src.is_file():
@@ -13,7 +15,37 @@ def _copy_if_exists(src: Path, dst: Path):
     return False
 
 
-def run_export(protocol, project_root):
+def _copy_configs(root: Path, pkg: Path, protocol: dict, protocol_path=None):
+    """只打包当前项目的协议配置（不再整目录拷贝 configs，避免带出其他项目/用户配置）。"""
+    cfg_dir = pkg / "configs"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    proto_name = None
+    p = Path(protocol_path) if protocol_path else None
+    if p is not None and p.is_file():
+        shutil.copy2(p, cfg_dir / p.name)
+        proto_name = p.name
+        copied += 1
+        # 若存在该协议的历史修订快照，一并归档
+        hist_dir = p.parent / "history" / p.stem
+        if hist_dir.is_dir():
+            for snap in sorted(hist_dir.glob("*.yaml")):
+                _copy_if_exists(snap, cfg_dir / "history" / p.stem / snap.name)
+                copied += 1
+    else:
+        fallback = root / "configs" / "research_protocol_v1.yaml"
+        if _copy_if_exists(fallback, cfg_dir / fallback.name):
+            proto_name = fallback.name
+            copied += 1
+    model_cfg = root / "configs" / "preregistered_models_v1.yaml"
+    if _copy_if_exists(model_cfg, cfg_dir / model_cfg.name):
+        copied += 1
+    if proto_name is None:
+        proto_name = "research_protocol_v1.yaml"
+    return copied, proto_name
+
+
+def run_export(protocol, project_root, protocol_path=None):
     root = Path(project_root).resolve()
     outputs_dir = root / protocol["outputs"]["outputs_dir"]
     processed_dir = root / protocol["outputs"]["processed_dir"]
@@ -24,11 +56,10 @@ def run_export(protocol, project_root):
     pkg.mkdir(parents=True, exist_ok=True)
 
     copied = 0
-    # 配置
-    configs_dir = root / "configs"
-    if configs_dir.exists():
-        shutil.copytree(configs_dir, pkg / "configs", dirs_exist_ok=True)
-        copied += len([p for p in (pkg / "configs").rglob("*") if p.is_file()])
+    # 配置：仅当前研究协议 + 模型配置
+    n_cfg, proto_name = _copy_configs(root, pkg, protocol, protocol_path)
+    copied += n_cfg
+
     # 处理后数据
     data_files = ["corpus_manifest.csv", "province_year_attention.csv", "central_attention.csv",
                   "keyword_evidence.csv", "analysis_ready_panel.csv", "external_panel_clean.csv",
@@ -51,7 +82,7 @@ def run_export(protocol, project_root):
                     "external_merge_report.md", "model_results.md", "association_results.md",
                     "association_correlations.csv", "association_model.csv", "ai_interpretation.md",
                     "external_variable_profile.csv", "external_unmatched.csv", "coverage_matrix.csv",
-                    "manual_review.csv", "run_log.json"]
+                    "manual_review.csv", "run_log.json", "run_state.json"]
     for name in output_files:
         if _copy_if_exists(outputs_dir / name, pkg / "outputs" / name):
             copied += 1
@@ -63,6 +94,21 @@ def run_export(protocol, project_root):
         for p in sorted(figures_dir.glob("*")):
             if p.is_file() and _copy_if_exists(p, pkg / "outputs" / "figures" / p.name):
                 copied += 1
+
+    # 过期提示：任何步骤结果与当前协议/输入不一致时在包内留下醒目警告
+    stale_steps = []
+    try:
+        states = run_state.step_states(protocol, root)
+        stale_steps = [k for k, v in states.items() if v.get("stale")]
+    except Exception:
+        states = {}
+    if stale_steps:
+        (pkg / "STALE_WARNING.md").write_text(
+            "# 警告：研究包含有过期结果\n\n"
+            "以下步骤的结果是基于旧版关键词/语料/上游结果计算的，与当前协议不一致：\n\n"
+            + "\n".join(f"- `{s}`" for s in stale_steps)
+            + "\n\n请重新运行这些步骤后再导出，或在使用本包数据时明确注明。\n",
+            encoding="utf-8")
 
     # 事实性信息（不含解释性结论）
     is_generic = protocol.get("mode") == "generic"
@@ -90,11 +136,14 @@ def run_export(protocol, project_root):
         measure_lines = (f"- 主指标：主题词密度 = 关键词命中次数 / 有效正文字数 × 10000\n"
                          f"- 议题：{protocol.get('topic', {}).get('name', '')}；关键词 {len(protocol.get('keywords') or [])} 个\n"
                          f"- 词典来源：{protocol.get('topic', {}).get('dictionary_source', '')}\n"
-                         "- 清洗与匹配规则：见协议文件\n"
+                         f"- 清洗与匹配规则：见 `configs/{proto_name}`\n"
                          "- 测量边界：规则基线，未完成人工金标准验证；测量的是文本表述，不是政策绩效")
         model_template_text = ("## 五、关联因素分析结果（待研究者解释）\n"
                                "待研究者根据 `outputs/association_results.md`、`association_correlations.csv`、"
                                "`association_model.csv` 填写。只能解释为探索性统计关联，不自动写为因果效应。")
+        descriptive_files = "`outputs/descriptive_by_region_year.csv`、`outputs/descriptive_top_docs.csv`"
+        protocol_note = ("本包 `configs/` 中为本次导出时的协议副本。复现时请把该协议文件放回项目 `configs/topics/` "
+                         "（或对应目录）后再运行；若协议在导出后又被修改，历史修订见 `configs/history/`。")
     else:
         if panel_path.exists():
             df = pd.read_csv(panel_path)
@@ -113,10 +162,12 @@ def run_export(protocol, project_root):
                                  "- 语料质量、缺失与异常：见 `outputs/data_quality_report.md`")
         measure_lines = (f"- 主指标：关键词密度 = 关键词命中次数 / 有效正文字数 × 10000\n"
                          f"- 词典来源：{protocol.get('topic', {}).get('dictionary_source', '')}\n"
-                         "- 清洗与匹配规则：见 `configs/research_protocol_v1.yaml`\n"
+                         f"- 清洗与匹配规则：见 `configs/{proto_name}`\n"
                          "- 测量边界：规则基线，未完成人工金标准验证；测量的是文本表述，不是政策绩效")
         model_template_text = ("## 五、面板模型结果（待研究者解释）\n"
                                "待研究者根据 `outputs/model_results.md`（如已运行）填写。只能解释为设定条件下的统计关联，不自动写为因果效应。")
+        descriptive_files = "`outputs/descriptive_by_year.csv`、`outputs/descriptive_by_province.csv` 与 `outputs/figures/`"
+        protocol_note = "本包 `configs/` 中为本次导出时的协议副本。"
 
     readme = f"""# 可复现研究包说明
 
@@ -125,6 +176,7 @@ def run_export(protocol, project_root):
 
 ## 协议
 - 协议版本：{protocol['protocol_version']}
+- 词典指纹：{protocol.get('dictionary_fingerprint', '')}
 - 主指标：`attention_per_10k = keyword_hits / effective_char_count * 10000`
 - 关键词来源：{protocol.get('topic', {}).get('dictionary_source', '')}
 - 有效正文字数：{protocol.get('cleaning', {}).get('effective_char_rule', '')}
@@ -133,20 +185,21 @@ def run_export(protocol, project_root):
 {sample_facts}
 
 ## 目录
-- `configs/`：研究协议与预设模型配置
+- `configs/`：本次导出时的研究协议副本（`{proto_name}`）与预设模型配置
 {data_dir_line}
 - `data/external/`：外部统计数据文件与来源口径说明（如有）
 - `outputs/`：描述统计表、图、模型结果、质量报告、运行日志
 - `研究总结模板.md`：待研究者填写解释与结论的模板
 
 ## 复现方式
-在项目根目录运行：
+{protocol_note}
 
 ```bash
-python main.py --config configs/research_protocol_v1.yaml --all
+python main.py --config configs/{proto_name} --all
 ```
 
-相同输入、协议配置与代码下，核心 CSV 应可复算；时间戳记录在 `outputs/run_log.json`。
+相同输入、协议配置与代码下，核心 CSV 应可复算；时间戳记录在 `outputs/run_log.json`，各步骤状态与指纹记录在 `outputs/run_state.json`。
+若包内存在 `STALE_WARNING.md`，说明部分结果早于当前协议/输入，请先重新运行对应步骤。
 
 ## 边界
 - 本包提供的是可检查的文本测量数据与分析结果，不包含因果结论。
@@ -167,7 +220,7 @@ python main.py --config configs/research_protocol_v1.yaml --all
 {measure_lines}
 
 ## 四、描述性结果（待研究者解释）
-待研究者根据 `outputs/descriptive_by_year.csv`、`descriptive_by_province.csv` 与 `outputs/figures/` 填写。不要超出数据能支持的范围。
+待研究者根据 {descriptive_files} 填写。不要超出数据能支持的范围。
 
 {model_template_text}
 
@@ -191,12 +244,16 @@ python main.py --config configs/research_protocol_v1.yaml --all
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 zi.external_attr = 0o644 << 16
                 z.writestr(zi, p.read_bytes())
+    warnings = []
+    if stale_steps:
+        warnings.append("部分步骤结果已过期（详见研究包内 STALE_WARNING.md）")
     return {
-        "status": "ok",
+        "status": "warning" if stale_steps else "ok",
         "inputs": [str(processed_dir), str(outputs_dir)],
         "outputs": [str(pkg), str(zip_path)],
-        "warnings": [], "errors": [], "can_continue": True,
-        "counts": {"files_copied": copied,
+        "warnings": warnings, "errors": [], "can_continue": True,
+        "counts": {"files_copied": copied, "config_files": n_cfg,
                    "package_files": len([p for p in pkg.rglob("*") if p.is_file()]),
-                   "zip_files": len(zipfile.ZipFile(zip_path).namelist())},
+                   "zip_files": len(zipfile.ZipFile(zip_path).namelist()),
+                   "stale_steps": len(stale_steps)},
     }

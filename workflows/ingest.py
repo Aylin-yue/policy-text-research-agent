@@ -261,10 +261,14 @@ def run_ingest(protocol, project_root):
     total_files = len(files)
     missing_prov = len(missing)
     expected_prov_years = len(provinces) * len(years)
+    try:
+        corpus_display = corpus_dir.resolve().relative_to(root).as_posix()
+    except ValueError:
+        corpus_display = corpus_dir.name
     lines = [
         "# 数据质量报告", "",
         f"- 协议版本：{protocol['protocol_version']}",
-        f"- 语料目录：`{corpus_dir}`",
+        f"- 语料目录：`{corpus_display}`",
         f"- 扫描文件数：{total_files}（清单行数：{len(manifest)}，含缺年登记 {len(missing)} 行）",
         f"- 纳入省级面板：{len(included)} / {expected_prov_years} 个省份-年份（{len(provinces)} 个省级单位 × {len(years)} 年）",
         f"- 国务院文本：{len(central)} 份（单独保存，不进入省级面板）",

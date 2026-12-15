@@ -12,7 +12,7 @@ CENTRAL_COLS = ["region", "year", "keyword_hits", "effective_char_count", "atten
                 "mentioned", "sentence_count", "topic_sentence_count", "topic_sentence_share",
                 "protocol_version", "doc_sha256"]
 EVIDENCE_COLS = ["doc_id", "province", "year", "keyword", "hit_count", "evidence_sentences",
-                 "file_name", "doc_sha256", "protocol_version"]
+                 "file_name", "doc_sha256", "protocol_version", "sentence_matches", "is_truncated"]
 
 
 def _write_csv(df, path):
@@ -78,11 +78,14 @@ def run_attention(protocol, project_root):
         for kw, cnt in m["per_keyword"].items():
             if cnt > 0:
                 ev = m["evidence"].get(kw, [])
+                meta = (m.get("evidence_meta") or {}).get(kw, {})
                 evidence_rows.append({
                     "doc_id": r["doc_id"], "province": prov_label, "year": year, "keyword": kw,
                     "hit_count": int(cnt), "evidence_sentences": " || ".join(ev),
                     "file_name": r["file_name"], "doc_sha256": r["file_sha256"],
                     "protocol_version": protocol_version,
+                    "sentence_matches": int(meta.get("sentence_matches", len(ev))),
+                    "is_truncated": bool(meta.get("is_truncated", False)),
                 })
 
     panel = pd.DataFrame(province_rows, columns=PANEL_COLS).sort_values(["province", "year"], kind="mergesort")

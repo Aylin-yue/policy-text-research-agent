@@ -50,19 +50,26 @@ def split_sentences(cleaned_text: str, delimiters: str = DEFAULT_DELIMITERS):
     return [s.strip() for s in parts if s and s.strip()]
 
 
-def match_keywords(text: str, keywords):
-    """最长匹配、非重叠计数。返回 (per_keyword_counts, total_hits)。"""
-    norm = normalize_for_matching(text)
+def _keyword_pattern(keywords):
+    """返回 (最长匹配正则, 归一化词->原词映射)。"""
     norm_to_orig = {}
     for kw in keywords:
         nk = normalize_for_matching(kw)
         if nk and nk not in norm_to_orig:
             norm_to_orig[nk] = kw
     if not norm_to_orig:
-        return {kw: 0 for kw in keywords}, 0
+        return None, {}
     ordered = sorted(norm_to_orig.keys(), key=len, reverse=True)
-    pattern = re.compile("|".join(re.escape(k) for k in ordered))
+    return re.compile("|".join(re.escape(k) for k in ordered)), norm_to_orig
+
+
+def match_keywords(text: str, keywords):
+    """最长匹配、非重叠计数。返回 (per_keyword_counts, total_hits)。"""
+    norm = normalize_for_matching(text)
+    pattern, norm_to_orig = _keyword_pattern(keywords)
     counts = {kw: 0 for kw in keywords}
+    if pattern is None:
+        return counts, 0
     total = 0
     for m in pattern.finditer(norm):
         orig = norm_to_orig[m.group(0)]
@@ -78,25 +85,48 @@ def keyword_sentences(sentences, keyword):
     return [s for s in sentences if nk in normalize_for_matching(s)]
 
 
+EVIDENCE_SENTENCE_LIMIT = 10
+EVIDENCE_SENTENCE_CHARS = 500
+
+
 def compute_metrics(raw: str, keywords, protocol_version: str, delimiters: str = DEFAULT_DELIMITERS):
     cleaned = clean_text(raw)
     eff = effective_char_count(cleaned)
     sents = split_sentences(cleaned, delimiters)
     counts, total = match_keywords(cleaned, keywords)
+    pattern, norm_to_orig = _keyword_pattern(keywords)
+    # 句子层面的匹配口径与词频计数一致：同一个最长匹配正则，不再用子串判断
+    kw_sentences = {kw: [] for kw in keywords}
+    kw_sentence_counts = {kw: 0 for kw in keywords}
     topic_sents = []
-    for s in sents:
-        _, hits = match_keywords(s, keywords)
-        if hits > 0:
-            topic_sents.append(s)
+    if pattern is not None:
+        for s in sents:
+            hit_kws = []
+            seen = set()
+            for m in pattern.finditer(normalize_for_matching(s)):
+                orig = norm_to_orig[m.group(0)]
+                if orig not in seen:
+                    seen.add(orig)
+                    hit_kws.append(orig)
+            if hit_kws:
+                topic_sents.append(s)
+                for kw in hit_kws:
+                    kw_sentence_counts[kw] = kw_sentence_counts.get(kw, 0) + 1
+                    if len(kw_sentences[kw]) < EVIDENCE_SENTENCE_LIMIT:
+                        kw_sentences[kw].append(s[:EVIDENCE_SENTENCE_CHARS])
     sentence_count = len(sents)
     topic_sentence_count = len(topic_sents)
     attention = round(total / eff * 10000, 4) if eff > 0 else None
     share = round(topic_sentence_count / sentence_count, 6) if sentence_count else None
-    evidence = {}
+    evidence, evidence_meta = {}, {}
     for kw in keywords:
         if counts.get(kw, 0) > 0:
-            ss = keyword_sentences(sents, kw)
-            evidence[kw] = [s[:500] for s in ss[:10]]
+            evidence[kw] = kw_sentences.get(kw, [])
+            n_sent = kw_sentence_counts.get(kw, 0)
+            evidence_meta[kw] = {
+                "sentence_matches": n_sent,
+                "is_truncated": n_sent > EVIDENCE_SENTENCE_LIMIT,
+            }
     return {
         "cleaned_text": cleaned,
         "effective_char_count": eff,
@@ -109,5 +139,6 @@ def compute_metrics(raw: str, keywords, protocol_version: str, delimiters: str =
         "mentioned": 1 if total > 0 else 0,
         "attention_per_10k": attention,
         "evidence": evidence,
+        "evidence_meta": evidence_meta,
         "protocol_version": protocol_version,
     }

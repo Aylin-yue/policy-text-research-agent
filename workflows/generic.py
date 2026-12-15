@@ -28,7 +28,8 @@ REGION_YEAR_COLS = ["region", "year", "n_docs", "keyword_hits", "effective_char_
                     "mentioned", "sentence_count", "topic_sentence_count", "topic_sentence_share",
                     "protocol_version"]
 EVIDENCE_COLS = ["doc_id", "region", "year", "sample_group", "keyword", "hit_count",
-                 "evidence_sentences", "file_name", "doc_sha256", "protocol_version"]
+                 "evidence_sentences", "file_name", "doc_sha256", "protocol_version",
+                 "sentence_matches", "is_truncated"]
 METRIC_EXCLUDE = {"region", "year", "n_docs", "keyword_hits", "effective_char_count", "topic_per_10k",
                   "mentioned", "sentence_count", "topic_sentence_count", "topic_sentence_share",
                   "protocol_version", "sample_group", "doc_id", "doc_sha256"}
@@ -86,8 +87,11 @@ def _parse_generic_metadata(path: Path):
             region = n
             break
     if year is not None and not region:
+        # 只在 token 形似行政区划名称时才兜底当作地区，避免把 "工作报告" 之类当地区
         for t in tokens:
-            if t.lower() not in _NON_REGION_TOKENS and len(t) <= 20:
+            if t.lower() in _NON_REGION_TOKENS or not (2 <= len(t) <= 20):
+                continue
+            if normalize_region(t) or re.search(r"(省|市|自治区|自治州|地区|盟|县|区|州)$", t):
                 region = t
                 break
     return year, region
@@ -382,11 +386,14 @@ def run_generic_metrics(protocol, project_root):
         for kw, cnt in m["per_keyword"].items():
             if cnt > 0:
                 ev = m["evidence"].get(kw, [])
+                meta = (m.get("evidence_meta") or {}).get(kw, {})
                 evidence_rows.append({
                     "doc_id": r["doc_id"], "region": r["region"], "year": year_out,
                     "sample_group": sample_group, "keyword": kw, "hit_count": int(cnt),
                     "evidence_sentences": " || ".join(ev), "file_name": r["file_name"],
                     "doc_sha256": r["file_sha256"], "protocol_version": protocol_version,
+                    "sentence_matches": int(meta.get("sentence_matches", len(ev))),
+                    "is_truncated": bool(meta.get("is_truncated", False)),
                 })
 
     doc_df = pd.DataFrame(doc_rows, columns=DOC_METRIC_COLS)
@@ -706,7 +713,7 @@ def run_generic_external(protocol, project_root):
                 "errors": [], "can_continue": True,
                 "counts": {"files": 0, "matched": 0, "external_rows": 0}}
 
-    cleaned_frames, file_notes = [], []
+    cleaned_frames, file_notes, conflict_files = [], [], []
     for fp in files:
         try:
             df = _read_table(fp)
@@ -729,12 +736,39 @@ def run_generic_external(protocol, project_root):
             warnings.append(f"{fp.name}：地区或年份无法识别 {int(bad.sum())} 行，已剔除")
         df = df[~bad].copy()
         df["year"] = df["year"].astype(int)
-        dups = df.duplicated(subset=["region", "year"], keep="first")
+        dups = df.duplicated(subset=["region", "year"], keep=False)
         if dups.any():
-            warnings.append(f"{fp.name}：发现 {int(dups.sum())} 条 region-year 重复记录，保留首条")
-        df = df[~dups].drop(columns=["region_raw"])
+            value_cols = [c for c in df.columns if c not in ("region", "year", "region_raw")]
+            conflict_groups = 0
+            for _, g in df[dups].groupby(["region", "year"], sort=False):
+                if len(g) > 1:
+                    norm = g[value_cols].apply(
+                        lambda row: tuple("" if pd.isna(v) else str(v) for v in row), axis=1)
+                    if norm.nunique(dropna=False) > 1:
+                        conflict_groups += 1
+            if conflict_groups:
+                errors.append(
+                    f"{fp.name}：{conflict_groups} 组 region-year 存在重复记录且变量值不一致，"
+                    "请先修正文件后重试（本次未执行合并）")
+                conflict_files.append(fp.name)
+                continue
+            warnings.append(f"{fp.name}：{int(dups.sum() - df[dups].groupby(['region', 'year']).ngroups)} 条 "
+                            "region-year 重复记录（值一致）已去重")
+        df = df[~df.duplicated(subset=["region", "year"], keep="first")].drop(columns=["region_raw"])
         cleaned_frames.append(df)
         file_notes.append((fp.name, len(df)))
+
+    if conflict_files:
+        # 主键冲突时阻断合并，并清掉上一次的旧融合结果，避免页面继续展示过期数据
+        for stale in (ready_path, clean_path):
+            if stale.exists():
+                stale.unlink()
+        report_path.write_text(
+            "# 外部统计数据融合报告\n\n- 状态：**出错（未合并）**\n- "
+            + "；".join(warnings + errors) + "\n", encoding="utf-8")
+        return {"status": "error", "inputs": [str(p) for p in files], "outputs": [str(report_path)],
+                "warnings": warnings, "errors": errors, "can_continue": False,
+                "counts": {"files": len(files), "matched": 0, "external_rows": 0}}
 
     if not cleaned_frames:
         report_path.write_text("# 外部统计数据融合报告\n\n- 状态：未能读取有效外部数据\n- "
@@ -744,8 +778,17 @@ def run_generic_external(protocol, project_root):
                 "counts": {"files": len(files), "matched": 0, "external_rows": 0}}
 
     ext = None
+    seen_cols = set()
     for df in cleaned_frames:
-        ext = df if ext is None else ext.merge(df, on=["region", "year"], how="outer", suffixes=("", "_dup"))
+        if ext is None:
+            ext = df
+        else:
+            overlap = [c for c in df.columns if c in seen_cols and c not in ("region", "year")]
+            if overlap:
+                warnings.append(f"多个外部文件包含同名列 {overlap}，后读入的文件列以 _dup 后缀保留，"
+                                "这些列不参与关联分析")
+            ext = ext.merge(df, on=["region", "year"], how="outer", suffixes=("", "_dup"))
+        seen_cols.update(df.columns)
     ext = ext.sort_values(["region", "year"], kind="mergesort").reset_index(drop=True)
 
     merged = panel.merge(ext, on=["region", "year"], how="left", indicator=True)
@@ -847,7 +890,7 @@ def run_generic_association(protocol, project_root):
     df[outcome] = pd.to_numeric(df[outcome], errors="coerce")
     candidates = []
     for c in df.columns:
-        if c in METRIC_EXCLUDE or c == outcome:
+        if c in METRIC_EXCLUDE or c == outcome or c.endswith("_dup"):
             continue
         if pd.api.types.is_numeric_dtype(df[c]) and df[c].notna().sum() >= 3 and df[c].nunique(dropna=True) >= 2:
             candidates.append(c)

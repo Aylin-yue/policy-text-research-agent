@@ -65,11 +65,13 @@ def stats_overview(root):
     }
 
 
-def copy_stats_to_project(root, protocol):
+def copy_stats_to_project(root, protocol, dest_root=None):
+    """把内置省域统计复制到当前项目外部数据目录；dest_root 用于云端会话工作区。"""
     src = builtin_stats_file(root)
     if not src.exists():
         raise FileNotFoundError(f"内置统计文件不存在：{src}")
-    dest_dir = Path(root).resolve() / protocol["external_data"]["dir"]
+    target_root = Path(dest_root if dest_root is not None else root).resolve()
+    dest_dir = target_root / protocol["external_data"]["dir"]
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / src.name
     shutil.copy2(src, dest)

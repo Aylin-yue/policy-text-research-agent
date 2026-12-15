@@ -49,10 +49,14 @@ def run_external_merge(protocol, project_root):
     if not files:
         if ready_path.exists():
             ready_path.unlink()
+        try:
+            ext_display = ext_dir.resolve().relative_to(root).as_posix()
+        except ValueError:
+            ext_display = ext_dir.name
         report_path.write_text(
             "# 外部统计数据融合报告\n\n"
             "- 状态：**等待外部数据**\n"
-            f"- 目录：`{ext_dir}`\n"
+            f"- 目录：`{ext_display}`\n"
             "- 未找到 csv/xlsx 文件；未使用任何伪造数据。\n"
             "- 请提供至少包含 `province`、`year` 两列的表格；可参考 `data/external/README.md`。\n"
             "- 文本数据生产、描述统计、原文证据与导出不受影响；预设面板模型会保持等待状态。\n",

@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""研究协议管理：内置示例协议、通用议题协议创建与激活。"""
+"""研究协议管理：内置示例协议、通用议题协议创建与激活、版本指纹与历史快照。"""
 from datetime import datetime
 from pathlib import Path
 import copy
+import hashlib
+import json
 import re
 import shutil
 import yaml
@@ -11,6 +13,62 @@ DEFAULT_PROTOCOL_REL = "configs/research_protocol_v1.yaml"
 ACTIVE_FILE_REL = "configs/active_protocol.txt"
 TOPICS_DIR_REL = "configs/topics"
 PROJECTS_DIR_REL = "projects"
+
+
+def dictionary_fingerprint(protocol):
+    """对影响测量结果的配置取指纹：关键词、清洗、匹配、句子切分、最短有效字数。"""
+    proto = protocol or {}
+    payload = {
+        "keywords": [str(k) for k in (proto.get("keywords") or [])],
+        "cleaning": proto.get("cleaning", {}),
+        "matching": proto.get("matching", {}),
+        "sentences": proto.get("sentences", {}),
+        "min_effective_chars": (proto.get("ingest") or {}).get("min_effective_chars"),
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def refresh_protocol_meta(proto, bump_revision=False):
+    """刷新协议元信息；通用协议的 protocol_version 会自动带上修订号与指纹。"""
+    if bump_revision:
+        proto["protocol_revision"] = int(proto.get("protocol_revision") or 1) + 1
+    proto.setdefault("protocol_revision", 1)
+    proto["updated_at"] = datetime.now().isoformat(timespec="seconds")
+    proto["dictionary_fingerprint"] = dictionary_fingerprint(proto)
+    if proto.get("mode") == "generic":
+        proto["protocol_version"] = (
+            f"v1.0-generic-r{proto['protocol_revision']}-{proto['dictionary_fingerprint'][:8]}")
+    return proto
+
+
+def _history_dir(protocol_path):
+    p = Path(protocol_path)
+    return p.parent / "history" / p.stem
+
+
+def archive_protocol_snapshot(protocol_path, old_text):
+    """修改协议前，把旧版本另存到 configs/topics/history/<project>/ 下。"""
+    p = Path(protocol_path)
+    try:
+        old = yaml.safe_load(old_text) or {}
+    except Exception:
+        old = {}
+    rev = int(old.get("protocol_revision") or 1)
+    fp = old.get("dictionary_fingerprint") or dictionary_fingerprint(old)
+    hdir = _history_dir(p)
+    hdir.mkdir(parents=True, exist_ok=True)
+    snap = hdir / f"rev{rev}_{str(fp)[:8]}.yaml"
+    if not snap.exists():
+        snap.write_text(old_text, encoding="utf-8")
+    return snap
+
+
+def list_protocol_history(protocol_path):
+    hdir = _history_dir(protocol_path)
+    if not hdir.is_dir():
+        return []
+    return sorted(hdir.glob("*.yaml"))
 
 
 def _root(root):
@@ -88,7 +146,8 @@ def set_active_protocol(root, path):
 
 
 def create_generic_protocol(root, name, research_question="", keywords=None, corpus_dir=None,
-                            definition="", min_effective_chars=100):
+                            definition="", min_effective_chars=100, keyword_source="manual",
+                            keyword_source_note=""):
     root = _root(root)
     name = (name or "").strip()
     kws = parse_keywords(keywords)
@@ -115,11 +174,24 @@ def create_generic_protocol(root, name, research_question="", keywords=None, cor
     else:
         corpus_value = f"{project_rel}/corpus"
 
+    source_labels = {
+        "manual": "研究者手工输入",
+        "reference_dict": "研究者从参考词表填入并修改",
+        "llm_suggestion": "大模型建议，经研究者人工确认",
+    }
+    kw_source = keyword_source if keyword_source in source_labels else "manual"
+    source_text = source_labels[kw_source]
+    if keyword_source_note:
+        source_text += f"（{keyword_source_note}）"
+
     topic = {
         "name": name,
         "definition": (definition or research_question or "").strip(),
         "research_question": (research_question or "").strip(),
-        "dictionary_source": "研究者输入或大模型建议（经研究者确认）",
+        "dictionary_source": source_text,
+        "keyword_source": kw_source,
+        "keyword_source_note": keyword_source_note or "",
+        "keywords_confirmed_at": datetime.now().isoformat(timespec="seconds"),
     }
     proto = {
         "protocol_version": "v1.0-generic",
@@ -160,6 +232,7 @@ def create_generic_protocol(root, name, research_question="", keywords=None, cor
             "outputs_dir": f"{project_rel}/outputs",
         },
     }
+    refresh_protocol_meta(proto, bump_revision=False)
     topics_dir = root / TOPICS_DIR_REL
     topics_dir.mkdir(parents=True, exist_ok=True)
     proto_path = topics_dir / f"{project_id}.yaml"
@@ -172,20 +245,37 @@ def update_keywords(protocol_path, keywords):
     kws = parse_keywords(keywords)
     if not kws:
         raise ValueError("关键词不能为空")
-    d = load_yaml_file(p)
+    old_text = p.read_text(encoding="utf-8")
+    d = yaml.safe_load(old_text) or {}
+    if list(d.get("keywords") or []) == kws:
+        return kws
+    archive_protocol_snapshot(p, old_text)
     d["keywords"] = kws
+    topic = d.setdefault("topic", {})
+    topic["dictionary_source"] = "研究者修改关键词（手工）"
+    topic["keyword_source"] = "manual"
+    topic["keywords_confirmed_at"] = datetime.now().isoformat(timespec="seconds")
+    refresh_protocol_meta(d, bump_revision=True)
     p.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return kws
 
 
 def update_research_question(protocol_path, research_question="", definition=""):
     p = Path(protocol_path)
-    d = load_yaml_file(p)
+    old_text = p.read_text(encoding="utf-8")
+    d = yaml.safe_load(old_text) or {}
     topic = d.setdefault("topic", {})
-    if research_question is not None:
+    changed = False
+    if research_question is not None and topic.get("research_question", "") != str(research_question).strip():
         topic["research_question"] = str(research_question).strip()
-    if definition is not None:
+        changed = True
+    if definition is not None and topic.get("definition", "") != str(definition).strip():
         topic["definition"] = str(definition).strip()
+        changed = True
+    if not changed:
+        return
+    archive_protocol_snapshot(p, old_text)
+    refresh_protocol_meta(d, bump_revision=True)
     p.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
@@ -218,6 +308,9 @@ def delete_protocol(root, protocol_path):
 
     was_active = get_active_protocol_path(root) == p.resolve()
     p.unlink()
+    hdir = _history_dir(p)
+    if hdir.exists() and hdir.is_dir():
+        shutil.rmtree(hdir)
     deleted_dir = False
     if project_dir is not None and project_dir.exists():
         shutil.rmtree(project_dir)

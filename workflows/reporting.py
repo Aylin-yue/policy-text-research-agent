@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from workflows import state as run_state
+
 REGION_BLOCK_MAP = {
     "北京市": "东部", "天津市": "东部", "河北省": "东部", "上海市": "东部", "江苏省": "东部",
     "浙江省": "东部", "福建省": "东部", "山东省": "东部", "广东省": "东部", "海南省": "东部",
@@ -53,12 +55,20 @@ def prepare_report_data(protocol, project_root):
     doc = _read_csv(processed / "doc_metrics.csv")
     ry = _read_csv(processed / "region_year_metrics.csv")
     ready = _read_csv(processed / "analysis_ready_panel.csv")
-    base = ready if ready is not None and len(ready) else ry
+    step_states = run_state.step_states(protocol, root)
+    merge_fresh = bool(step_states.get("merge_external_panel", {}).get("fresh"))
+    stale_note = ""
+    if ready is not None and len(ready) and not merge_fresh:
+        # 融合结果不是基于当前协议/当前测量数据算出的，不能优先展示
+        stale_note = "外部数据融合结果已过期（关键词、语料或上游测量已变化），当前展示改用最新的地区—年份测量数据；请重新运行“外部数据融合”。"
+        base = ry
+    else:
+        base = ready if ready is not None and len(ready) else ry
     if base is None or not len(base):
         return {"ready": False, "panel": None, "doc": doc, "ry": ry, "ext_vars": [],
                 "year_stats": pd.DataFrame(), "province_summary": pd.DataFrame(),
                 "block_stats": pd.DataFrame(), "latest_year": None, "first_year": None,
-                "latest_rank": pd.DataFrame()}
+                "latest_rank": pd.DataFrame(), "step_states": step_states, "stale_note": stale_note}
 
     panel = base.copy()
     if "region" not in panel.columns and "province" in panel.columns:
@@ -75,7 +85,7 @@ def prepare_report_data(protocol, project_root):
 
     ext_vars = []
     for c in panel.columns:
-        if c in METRIC_COLS:
+        if c in METRIC_COLS or str(c).endswith("_dup"):
             continue
         if pd.api.types.is_numeric_dtype(panel[c]) and panel[c].notna().sum() >= 3 and panel[c].nunique(dropna=True) >= 2:
             ext_vars.append(c)
@@ -124,6 +134,7 @@ def prepare_report_data(protocol, project_root):
         "ready": True, "panel": panel, "doc": doc, "ry": ry, "ext_vars": ext_vars,
         "year_stats": year_stats, "province_summary": province_summary, "block_stats": block_stats,
         "latest_year": latest_year, "first_year": first_year, "latest_rank": latest_rank,
+        "step_states": step_states, "stale_note": stale_note,
     }
 
 
