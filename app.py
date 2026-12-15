@@ -192,12 +192,13 @@ button:disabled { opacity: 0.45 !important; }
 /* ---------- 文字卡片：规整的浅蓝矩形 + 小圆角，无额外修饰 ---------- */
 div[class*="st-key-result_card_"] {
     background: #eef5ff; border: none; border-radius: 10px;
-    padding: 12px 16px; margin: 6px 0 14px 0; line-height: 1.65;
-    gap: 0.2rem !important;
+    padding: 14px 18px; margin: 6px 0 14px 0; line-height: 1.7;
+    gap: 0.45rem !important;
 }
-div[class*="st-key-result_card_"] > div { gap: 0.2rem !important; }
+div[class*="st-key-result_card_"] > div { gap: 0.45rem !important; }
 div[class*="st-key-result_card_"] h3 {
-    color: #1e4e8c; margin: 0 0 0.15rem 0; padding: 0; font-size: 0.93rem; font-weight: 650;
+    color: #1e4e8c; margin: 0 0 0.3rem 0; padding: 0; font-size: 0.95rem; font-weight: 650;
+    line-height: 1.4;
 }
 div[class*="st-key-result_card_"] h4 { color: #1e4e8c; margin: 0.55rem 0 0.2rem 0; font-size: 0.9rem; }
 div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li {
