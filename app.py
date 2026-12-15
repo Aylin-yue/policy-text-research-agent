@@ -94,25 +94,131 @@ def get_work_root():
 st.set_page_config(page_title="政策文本研究 Agent", layout="wide")
 st.markdown("""
 <style>
-.block-container { padding-top: 2rem; padding-bottom: 3.2rem; max-width: 1280px; }
-.stTabs [data-baseweb="tab-list"] { gap: 8px; flex-wrap: wrap; margin-bottom: 0.25rem; }
-.stTabs [data-baseweb="tab"] { padding: 8px 14px; border-radius: 10px 10px 0 0; background-color: #f3f6fa; }
-.stTabs [data-baseweb="tab"][aria-selected="true"] { background-color: #e8f3ff; }
-.stTabs [data-baseweb="tab-panel"] { padding-top: 1.15rem; }
-div[class*="st-key-result_card_"] {
-    background-color: #eaf4ff; border: 1px solid #b8d9ff; border-left: 6px solid #2f80ed;
-    border-radius: 12px; padding: 16px 20px; margin: 4px 0 16px 0; line-height: 1.6;
+:root {
+    --pa-bg: #f4f6fb; --pa-card: #ffffff; --pa-ink: #0f172a; --pa-text: #334155;
+    --pa-muted: #64748b; --pa-line: #e2e8f0; --pa-primary: #2563eb; --pa-primary-dark: #1d4ed8;
+    --pa-soft: #eef4ff; --pa-radius: 14px;
 }
-div[class*="st-key-result_card_"] h3 { color: #174a7c; margin-top: 0; margin-bottom: 0.6rem; }
-div[class*="st-key-result_card_"] h4 { color: #174a7c; margin: 0.9rem 0 0.35rem 0; font-size: 1.02rem; }
-div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li { color: #16324a; }
-div[class*="st-key-result_card_"] ul { margin-top: 0.15rem; margin-bottom: 0.55rem; padding-left: 1.25rem; }
-div[class*="st-key-result_card_"] li { margin-bottom: 0.22rem; }
+html, body, .stApp, button, input, textarea, select {
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", -apple-system, sans-serif;
+}
+.stApp { background: var(--pa-bg); color: var(--pa-text); }
+.block-container { padding-top: 1.7rem; padding-bottom: 3.2rem; max-width: 1220px; }
+h1, h2, h3, h4 { color: var(--pa-ink); letter-spacing: -0.01em; }
+h1 { font-size: 1.72rem !important; font-weight: 700; padding-bottom: 0.15rem; }
+h2 { font-size: 1.22rem !important; font-weight: 650; margin-top: 0.4rem; }
+h3 { font-size: 1.05rem !important; font-weight: 650; }
+p, li, .stMarkdown { font-size: 0.94rem; line-height: 1.68; }
+[data-testid="stCaptionContainer"] { color: var(--pa-muted); font-size: 0.83rem; }
+
+/* ---------- 侧边栏 ---------- */
+[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid var(--pa-line); }
+[data-testid="stSidebar"] > div:first-child { padding-top: 1.1rem; }
+[data-testid="stSidebar"] h1 { font-size: 1.16rem !important; margin-bottom: 0.1rem; }
+[data-testid="stSidebar"] [data-testid="stExpander"] { border: 1px solid var(--pa-line); border-radius: 10px; }
+[data-testid="stSidebar"] hr { margin: 0.7rem 0; }
+
+/* ---------- 按钮 ---------- */
+.stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] button {
+    border-radius: 10px; font-weight: 600; font-size: 0.9rem; padding: 0.42rem 1rem;
+    border: 1px solid #d8e0ec; background: #ffffff; color: #1e293b;
+    transition: all 0.15s ease; box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+}
+.stButton > button:hover, .stDownloadButton > button:hover {
+    border-color: #93c5fd; color: var(--pa-primary-dark); background: #f8fbff; transform: translateY(-1px);
+}
+button[kind="primary"], button[data-testid="stBaseButton-primary"] {
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%) !important;
+    border: none !important; color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+}
+button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important; color: #ffffff !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32); transform: translateY(-1px);
+}
+
+/* ---------- 卡片容器 ---------- */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    border: 1px solid var(--pa-line); border-radius: var(--pa-radius);
+    background: var(--pa-card); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); padding: 0.9rem 1rem;
+}
+[data-testid="stMetric"] {
+    background: #ffffff; border: 1px solid var(--pa-line); border-radius: 12px;
+    padding: 10px 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+[data-testid="stMetricValue"] { font-size: 1.32rem; color: var(--pa-ink); font-weight: 700; }
+[data-testid="stMetricLabel"] { color: var(--pa-muted); }
+
+/* ---------- 页面切换 pills ---------- */
+[data-testid="stPills"] button, .stPills button {
+    border-radius: 999px !important; padding: 0.3rem 0.85rem !important; font-size: 0.88rem !important;
+    border: 1px solid var(--pa-line) !important; background: #ffffff !important; color: var(--pa-text) !important;
+}
+[data-testid="stPills"] button[aria-checked="true"], [data-testid="stPills"] button[kind="pillsActive"],
+[data-testid="stPills"] button[aria-selected="true"] {
+    background: var(--pa-primary) !important; color: #ffffff !important; border-color: var(--pa-primary) !important;
+}
+[data-testid="stSegmentedControl"] button { border-radius: 8px !important; font-size: 0.86rem !important; }
+
+/* ---------- 展开面板 / 提示 / 表格 ---------- */
+[data-testid="stExpander"] details { border-color: var(--pa-line); border-radius: 10px; }
+[data-testid="stAlert"] { border-radius: 10px; }
+[data-testid="stDataFrame"] { border-radius: 10px; }
+
+/* ---------- 结论卡片 ---------- */
+div[class*="st-key-result_card_"] {
+    background: linear-gradient(180deg, #f7faff 0%, #eef5ff 100%);
+    border: 1px solid #c9defc; border-left: 5px solid #2f80ed; border-radius: 14px;
+    padding: 16px 20px 12px 20px; margin: 4px 0 16px 0; line-height: 1.72;
+    box-shadow: 0 2px 10px rgba(47, 128, 237, 0.08);
+}
+div[class*="st-key-result_card_"] h3 {
+    color: #174a7c; margin-top: 0; margin-bottom: 0.55rem; font-size: 1.02rem;
+    display: flex; align-items: center; gap: 8px;
+}
+div[class*="st-key-result_card_"] h3::before {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: #2f80ed; flex: none;
+}
+div[class*="st-key-result_card_"] h4 { color: #17508a; margin: 0.85rem 0 0.3rem 0; font-size: 0.96rem; }
+div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li { color: #1e3a5f; font-size: 0.92rem; }
+div[class*="st-key-result_card_"] ul { margin-top: 0.12rem; margin-bottom: 0.5rem; padding-left: 1.2rem; }
+div[class*="st-key-result_card_"] li { margin-bottom: 0.2rem; }
 div[class*="st-key-result_card_factors"],
 div[class*="st-key-result_card_pair"],
 div[class*="st-key-result_card_factors_detail"] {
     max-height: 540px; overflow-y: auto; padding-right: 14px; scrollbar-width: thin;
 }
+
+/* ---------- 流程步骤条 ---------- */
+.pa-steps { display: flex; gap: 8px; margin: 2px 0 10px 0; flex-wrap: wrap; }
+.pa-step {
+    flex: 1 1 150px; display: flex; gap: 10px; align-items: center;
+    background: #ffffff; border: 1px solid var(--pa-line); border-radius: 12px; padding: 9px 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.pa-step .num {
+    width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; background: #eef2f7; color: #64748b; flex: none;
+}
+.pa-step .name { font-size: 0.86rem; font-weight: 650; color: #334155; line-height: 1.25; }
+.pa-step .st { font-size: 0.74rem; color: #64748b; margin-top: 2px; }
+.pa-step.ok { border-color: #bbe5c8; background: #f5fbf7; }
+.pa-step.ok .num { background: #16a34a; color: #fff; }
+.pa-step.ok .st { color: #15803d; }
+.pa-step.warning { border-color: #fde68a; background: #fffdf4; }
+.pa-step.warning .num { background: #f59e0b; color: #fff; }
+.pa-step.warning .st { color: #b45309; }
+.pa-step.stale, .pa-step.error { border-color: #fecaca; background: #fff8f8; }
+.pa-step.stale .num, .pa-step.error .num { background: #ef4444; color: #fff; }
+.pa-step.stale .st, .pa-step.error .st { color: #b91c1c; }
+.pa-step.waiting_data { border-color: #bfdbfe; background: #f5f9ff; }
+.pa-step.waiting_data .num { background: #3b82f6; color: #fff; }
+.pa-step.waiting_data .st { color: #1d4ed8; }
+.pa-step.not_run { background: #fbfcfe; }
+
+/* ---------- 页面小标题 ---------- */
+.pa-eyebrow { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: #7c93b5; margin-bottom: 2px; }
+.pa-hero { padding: 2px 0 6px 0; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -123,7 +229,7 @@ if st.session_state.pop("_pending_reset_widgets", False):
     for _k in list(st.session_state.keys()):
         if _k.startswith("delete_confirm_"):
             st.session_state.pop(_k, None)
-    for _k in ["project_selector", "new_topic_name", "new_topic_question", "new_topic_keywords",
+    for _k in ["new_topic_name", "new_topic_question", "new_topic_keywords",
                "new_topic_dir", "new_topic_dict_choice", "topic_suggestion", "ai_question", "ai_sample",
                "new_topic_uploader", "new_corpus_mode", "new_keyword_origin", "ai_confirm"]:
         st.session_state.pop(_k, None)
@@ -224,7 +330,15 @@ OUTPUT_LABELS = {
 
 def show_step_result(res):
     status = res.get("status")
-    st.write("状态：", STATUS_CN.get(status, status))
+    label = STATUS_CN.get(status, status)
+    if status == "error":
+        st.error(f"运行状态：{label}")
+    elif status == "warning":
+        st.warning(f"运行状态：{label}（有提示，见下）")
+    elif status in ("waiting_data", "skipped"):
+        st.info(f"运行状态：{label}")
+    else:
+        st.success(f"运行状态：{label}")
     if res.get("errors"):
         st.error("；".join(res["errors"]))
     if res.get("warnings"):
@@ -283,7 +397,11 @@ if active_path not in project_paths:
     if active_path is not None:
         st.session_state["active_protocol_path"] = str(active_path)
 
-st.sidebar.title("政策文本研究 Agent")
+st.sidebar.markdown(
+    '<div style="padding:2px 0 10px 0;">'
+    '<div style="font-size:1.22rem;font-weight:750;color:#0f172a;line-height:1.25;">政策文本研究 Agent</div>'
+    '<div style="font-size:.72rem;color:#7c93b5;letter-spacing:.09em;margin-top:3px;">POLICY TEXT ANALYSIS WORKBENCH</div>'
+    '</div>', unsafe_allow_html=True)
 if CLOUD_MODE:
     st.sidebar.warning("云端演示模式：研究项目与上传文件只保存在当前浏览器会话的临时目录中，"
                        "不会永久保存；请及时在“设置与导出”下载研究包。")
@@ -293,6 +411,10 @@ show_new = False
 if nav == "我的研究":
     options = project_labels + [NEW_OPTION]
     default_idx = project_paths.index(active_path) if active_path in project_paths else len(options) - 1
+    # 创建/删除项目后，在 widget 创建前应用新的选中项（不能在按钮回调里直接改已创建 widget 的 key）
+    pending_sel = st.session_state.pop("_pending_project_selector", None)
+    if pending_sel in options:
+        st.session_state["project_selector"] = pending_sel
     sel = st.sidebar.selectbox("研究项目", options, index=default_idx, key="project_selector")
     if sel == NEW_OPTION:
         show_new = True
@@ -365,47 +487,54 @@ def render_new_research():
         if k not in st.session_state:
             st.session_state[k] = ""
 
-    st.subheader("1. 研究问题与关键词")
-    new_name = st.text_input("议题名称", key="new_topic_name")
-    new_question = st.text_area("研究问题（可选）", key="new_topic_question", height=80)
+    left, right = st.columns([1.12, 0.88], gap="large")
+    with left:
+        with st.container(border=True):
+            st.subheader("1 · 研究问题与关键词")
+            new_name = st.text_input("议题名称", key="new_topic_name")
+            new_question = st.text_area("研究问题（可选）", key="new_topic_question", height=80)
 
-    dicts = resources.list_dictionaries(APP_ROOT)
-    dc1, dc2 = st.columns([3, 1])
-    dict_opts = ["不使用参考词表"] + [f"{d['label']}（{len(d['keywords'])} 词）" for d in dicts]
-    chosen = dc1.selectbox("参考词表（可选）", dict_opts, key="new_topic_dict_choice")
-    if dc2.button("填入关键词", key="btn_fill_keywords"):
-        if chosen != "不使用参考词表":
-            idx = dict_opts.index(chosen) - 1
-            st.session_state["new_topic_keywords"] = dicts[idx]["keywords_text"]
-            st.session_state["new_keyword_origin"] = {
-                "source": "reference_dict", "note": f"参考词表：{dicts[idx]['label']}"}
-            st.rerun()
-    new_keywords = st.text_area("关键词（至少 1 个，用逗号、顿号或换行分隔）", key="new_topic_keywords", height=110)
-    kw_origin = st.session_state.get("new_keyword_origin") or {"source": "manual", "note": ""}
-    origin_cn = {"manual": "研究者手工输入", "reference_dict": "参考词表填入（可修改）",
-                 "llm_suggestion": "AI 建议（已人工确认）"}
-    st.caption(f"词典来源将记录为：{origin_cn.get(kw_origin.get('source'), '研究者手工输入')}"
-               + (f"（{kw_origin.get('note')}）" if kw_origin.get("note") else ""))
+            dicts = resources.list_dictionaries(APP_ROOT)
+            dc1, dc2 = st.columns([3, 1])
+            dict_opts = ["不使用参考词表"] + [f"{d['label']}（{len(d['keywords'])} 词）" for d in dicts]
+            chosen = dc1.selectbox("参考词表（可选）", dict_opts, key="new_topic_dict_choice")
+            if dc2.button("填入关键词", key="btn_fill_keywords"):
+                if chosen != "不使用参考词表":
+                    idx = dict_opts.index(chosen) - 1
+                    st.session_state["new_topic_keywords"] = dicts[idx]["keywords_text"]
+                    st.session_state["new_keyword_origin"] = {
+                        "source": "reference_dict", "note": f"参考词表：{dicts[idx]['label']}"}
+                    st.rerun()
+            new_keywords = st.text_area("关键词（至少 1 个，用逗号、顿号或换行分隔）", key="new_topic_keywords", height=110)
+            kw_origin = st.session_state.get("new_keyword_origin") or {"source": "manual", "note": ""}
+            origin_cn = {"manual": "研究者手工输入", "reference_dict": "参考词表填入（可修改）",
+                         "llm_suggestion": "AI 建议（已人工确认）"}
+            st.caption(f"词典来源将记录为：{origin_cn.get(kw_origin.get('source'), '研究者手工输入')}"
+                       + (f"（{kw_origin.get('note')}）" if kw_origin.get("note") else ""))
 
-    st.subheader("2. 导入政策文本")
-    ov = resources.corpus_overview(APP_ROOT)
-    builtin_label = (f"使用内置政府工作报告（{ov['years'][0]}—{ov['years'][1]}，{ov['files']} 份）"
-                     if ov.get("exists") and ov.get("years") and ov["years"][0] is not None
-                     else "使用内置政府工作报告")
-    src_options = ["上传文件"] + ([] if CLOUD_MODE else ["填写本地目录"]) + [builtin_label]
-    src_mode = st.radio("语料来源", src_options, horizontal=True, key="new_corpus_mode")
-    uploaded = None
-    corpus_input = ""
-    if src_mode == "上传文件":
-        uploaded = st.file_uploader("上传政策文本（.md / .txt / .docx / .csv，可多选）",
-                                    type=["md", "txt", "docx", "csv"], accept_multiple_files=True,
-                                    key="new_topic_uploader")
-        st.caption("CSV 每行一篇文本；文本列名可用 text、content 或 正文，也可包含 province/region 与 year 列。"
-                   f"单次最多 {MAX_UPLOAD_FILES} 个文件、单文件不超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB。")
-    elif src_mode == "填写本地目录":
-        corpus_input = st.text_input("语料目录", key="new_topic_dir", placeholder="例如：D:/文本数据/reports")
-    else:
-        st.caption(f"内置语料：{ov['files']} 份，{ov['years'][0]}—{ov['years'][1]} 年，{ov['regions']} 个单位（含国务院）。")
+    with right:
+        with st.container(border=True):
+            st.subheader("2 · 导入政策文本")
+            ov = resources.corpus_overview(APP_ROOT)
+            builtin_label = (f"使用内置政府工作报告（{ov['years'][0]}—{ov['years'][1]}，{ov['files']} 份）"
+                             if ov.get("exists") and ov.get("years") and ov["years"][0] is not None
+                             else "使用内置政府工作报告")
+            src_options = ["上传文件"] + ([] if CLOUD_MODE else ["填写本地目录"]) + [builtin_label]
+            src_mode = st.radio("语料来源", src_options, horizontal=True, key="new_corpus_mode")
+            uploaded = None
+            corpus_input = ""
+            if src_mode == "上传文件":
+                uploaded = st.file_uploader("上传政策文本（.md / .txt / .docx / .csv，可多选）",
+                                            type=["md", "txt", "docx", "csv"], accept_multiple_files=True,
+                                            key="new_topic_uploader")
+                st.caption("CSV 每行一篇文本；文本列名可用 text、content 或 正文，也可包含 province/region 与 year 列。"
+                           f"单次最多 {MAX_UPLOAD_FILES} 个文件、单文件不超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB。")
+            elif src_mode == "填写本地目录":
+                corpus_input = st.text_input("语料目录", key="new_topic_dir", placeholder="例如：D:/文本数据/reports")
+            else:
+                st.caption(f"内置语料：{ov['files']} 份，{ov['years'][0]}—{ov['years'][1]} 年，{ov['regions']} 个单位（含国务院）。")
+
+    st.write("")
 
     if st.button("创建研究", type="primary", key="btn_create_project"):
         if not uploaded and not corpus_input.strip() and src_mode != builtin_label:
@@ -461,6 +590,10 @@ def render_new_research():
                     (cdir / Path(f.name).name).write_bytes(f.getvalue())
                     saved += 1
             st.session_state["active_protocol_path"] = str(proto_path.resolve())
+            # 直接锁定左侧选择框与项目页面，创建后无需再手动选一次项目
+            short_id = proto_path.stem.replace("topic_", "")
+            st.session_state["_pending_project_selector"] = f"{new_name.strip()}（{short_id}）"
+            st.session_state[f"workspace_page_{proto_path.stem}"] = "语料检查"
             st.session_state.pop("new_keyword_origin", None)
             st.session_state["_pending_reset_widgets"] = True
             st.session_state["_flash_success"] = f"已创建研究“{new_name}”（保存 {saved} 个上传文件）。请在“语料检查”中开始分析。"
@@ -956,8 +1089,9 @@ SHORT_STEP_LABELS = {
 }
 
 
-def _navigate(page):
-    st.session_state["_goto_page"] = page
+def _goto_callback(page_key, page):
+    """按钮回调：在下一轮脚本运行、widget 创建之前切换项目页面。"""
+    st.session_state["_goto"] = {"key": page_key, "page": page}
 
 
 def render_workspace():
@@ -980,26 +1114,31 @@ def render_workspace():
 
     page_options = ["研究结果", "语料检查", "文本测量", "外部数据", "差异分析", "原文证据", "设置与导出"]
     page_key = f"workspace_page_{project_key}"
-    if st.session_state.get("_goto_page"):
-        st.session_state[page_key] = st.session_state.pop("_goto_page")
     default_page = "研究结果" if (doc_metrics is not None and len(doc_metrics)) else "语料检查"
-    wpage = st.pills("项目页面", page_options, default=default_page, selection_mode="single",
-                     key=page_key)
-    if isinstance(wpage, list):
-        wpage = wpage[0] if wpage else default_page
-    wpage = wpage or default_page
+    # 页面状态显式写入 session_state 后再创建 pills：切换项目、执行按钮后都不会被重置回首页
+    if st.session_state.get(page_key) not in page_options:
+        st.session_state[page_key] = default_page
+    pending_goto = st.session_state.pop("_goto", None)
+    if isinstance(pending_goto, dict) and pending_goto.get("key") == page_key \
+            and pending_goto.get("page") in page_options:
+        st.session_state[page_key] = pending_goto["page"]
+    wpage = st.pills("项目页面", page_options, selection_mode="single", key=page_key)
+    if wpage not in page_options:
+        wpage = default_page
 
-    # ---------- 流程条：每步状态一目了然 ----------
-    with st.container(border=True):
-        cols = st.columns(len(STEP_ORDER))
-        for col, s in zip(cols, STEP_ORDER):
-            stt = step_states.get(s, {}).get("state", "not_run")
-            col.markdown(f"{STATE_ICON.get(stt, '⬜')} **{SHORT_STEP_LABELS.get(s, s)}**")
-            col.caption(STATE_CN.get(stt, stt))
-        if next_step:
-            st.button(f"下一步：{STEP_LABELS.get(next_step, next_step)}（前往“{PAGE_FOR_STEP[next_step]}”）",
-                      key=f"btn_next_step_{project_key}", type="primary",
-                      on_click=_navigate, args=(PAGE_FOR_STEP[next_step],))
+    # ---------- 流程步骤条 ----------
+    chips = []
+    for i, s in enumerate(STEP_ORDER, 1):
+        stt = step_states.get(s, {}).get("state", "not_run")
+        chips.append(
+            f'<div class="pa-step {stt}"><div class="num">{i}</div>'
+            f'<div><div class="name">{SHORT_STEP_LABELS.get(s, s)}</div>'
+            f'<div class="st">{STATE_ICON.get(stt, "")} {STATE_CN.get(stt, stt)}</div></div></div>')
+    st.markdown('<div class="pa-steps">' + "".join(chips) + "</div>", unsafe_allow_html=True)
+    if next_step:
+        st.button(f"下一步：{STEP_LABELS.get(next_step, next_step)} →",
+                  key=f"btn_next_step_{project_key}", type="primary",
+                  on_click=_goto_callback, args=(page_key, PAGE_FOR_STEP[next_step]))
     if stale_steps:
         detail = "；".join(f"{SHORT_STEP_LABELS.get(s, s)}（{step_states[s]['reason']}）" for s in stale_steps)
         st.warning("以下步骤的结果已过期，页面或导出中的对应数据仍是旧版本，请重新运行：" + detail
@@ -1015,7 +1154,7 @@ def render_workspace():
             if next_step:
                 st.button(f"开始：{STEP_LABELS.get(next_step, next_step)}（前往“{PAGE_FOR_STEP[next_step]}”）",
                           key=f"btn_go_next_empty_{project_key}", type="primary",
-                          on_click=_navigate, args=(PAGE_FOR_STEP[next_step],))
+                          on_click=_goto_callback, args=(page_key, PAGE_FOR_STEP[next_step]))
             if doc_metrics is not None and len(doc_metrics):
                 st.subheader("文档级概览（暂无地区—年份标签时）")
                 dm = doc_metrics.copy()
@@ -1131,7 +1270,7 @@ def render_workspace():
                                          key=f"jump_reg_{project_key}_{y_sel}")
                 if jc2.button("查看原文证据", key=f"btn_jump_ev_{project_key}_{y_sel}"):
                     st.session_state["_pending_evidence"] = {"region": pick_reg, "year": int(y_sel)}
-                    st.session_state["_goto_page"] = "原文证据"
+                    st.session_state["_goto"] = {"key": page_key, "page": "原文证据"}
                     st.rerun()
 
             # ---------- 三、年份变化 ----------
@@ -1648,20 +1787,33 @@ def render_workspace():
         st.divider()
         with st.expander("删除当前研究（谨慎操作）"):
             st.caption("删除后，该研究的配置、上传语料、分析结果、历史快照和导出包都会被移除；内置资料库不受影响。")
-            confirm = st.text_input(f"输入议题名称“{topic.get('name', '')}”确认删除",
-                                    key=f"delete_confirm_{project_key}")
-            if st.button("删除当前研究", key="btn_delete_project"):
-                if confirm.strip() != topic.get("name", ""):
-                    st.error("输入的议题名称不匹配，未删除。")
-                else:
+            confirm_key = f"delete_confirm_{project_key}"
+            if not st.session_state.get(confirm_key):
+                if st.button("删除当前研究", key="btn_delete_project"):
+                    st.session_state[confirm_key] = True
+                    st.rerun()
+            else:
+                st.warning(f"确定要删除研究“{topic.get('name', '')}”吗？删除后不可恢复。")
+                dc1, dc2 = st.columns(2)
+                if dc1.button("确认删除", type="primary", key="btn_delete_confirm"):
                     try:
                         info = protocols.delete_protocol(WORK_ROOT, active_path)
-                        st.session_state.pop("active_protocol_path", None)
+                        st.session_state.pop(confirm_key, None)
+                        remaining = protocols.list_protocols(WORK_ROOT)
+                        if remaining:
+                            st.session_state["_pending_project_selector"] = remaining[0]["label"]
+                            st.session_state["active_protocol_path"] = str(remaining[0]["path"])
+                        else:
+                            st.session_state["_pending_project_selector"] = NEW_OPTION
+                            st.session_state.pop("active_protocol_path", None)
                         st.session_state["_pending_reset_widgets"] = True
                         st.session_state["_flash_success"] = f"已删除研究“{info['name']}”。"
                         st.rerun()
                     except Exception as e:
                         st.error(f"删除失败：{e}")
+                if dc2.button("取消", key="btn_delete_cancel"):
+                    st.session_state.pop(confirm_key, None)
+                    st.rerun()
 
 
 # ---------------- 常用资料库 ----------------
