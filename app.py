@@ -189,23 +189,22 @@ button:disabled { opacity: 0.45 !important; }
 [data-testid="stAlert"] { border-radius: 10px; font-size: 0.9rem; }
 [data-testid="stDataFrame"] { border-radius: 10px; border: 1px solid var(--pa-line-soft); }
 
-/* ---------- 结论卡片 ---------- */
+/* ---------- 文字卡片：规整的浅蓝矩形 + 小圆角，无额外修饰 ---------- */
 div[class*="st-key-result_card_"] {
-    background: #f8fbff; border: 1px solid #dbe8fb; border-left: 4px solid #4c8df0;
-    border-radius: 12px; padding: 14px 18px 10px 18px; margin: 6px 0 14px 0;
-    line-height: 1.7; box-shadow: none;
+    background: #eef5ff; border: none; border-radius: 10px;
+    padding: 12px 16px; margin: 6px 0 14px 0; line-height: 1.65;
+    gap: 0.2rem !important;
 }
+div[class*="st-key-result_card_"] > div { gap: 0.2rem !important; }
 div[class*="st-key-result_card_"] h3 {
-    color: #1e4e8c; margin-top: 0; margin-bottom: 0.45rem; font-size: 0.98rem;
-    display: flex; align-items: center; gap: 8px;
+    color: #1e4e8c; margin: 0 0 0.15rem 0; padding: 0; font-size: 0.93rem; font-weight: 650;
 }
-div[class*="st-key-result_card_"] h3::before {
-    content: ""; width: 7px; height: 7px; border-radius: 50%; background: #4c8df0; flex: none;
+div[class*="st-key-result_card_"] h4 { color: #1e4e8c; margin: 0.55rem 0 0.2rem 0; font-size: 0.9rem; }
+div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li {
+    color: #1f3b5c; font-size: 0.9rem; margin-top: 0; margin-bottom: 0.15rem;
 }
-div[class*="st-key-result_card_"] h4 { color: #1e4e8c; margin: 0.8rem 0 0.3rem 0; font-size: 0.93rem; }
-div[class*="st-key-result_card_"] p, div[class*="st-key-result_card_"] li { color: #1f3b5c; font-size: 0.91rem; }
-div[class*="st-key-result_card_"] ul { margin-top: 0.1rem; margin-bottom: 0.4rem; padding-left: 1.15rem; }
-div[class*="st-key-result_card_"] li { margin-bottom: 0.18rem; }
+div[class*="st-key-result_card_"] ul { margin-top: 0; margin-bottom: 0.15rem; padding-left: 1.1rem; }
+div[class*="st-key-result_card_"] li { margin-bottom: 0.12rem; }
 
 /* ---------- 区块标题与淡色状态徽标 ---------- */
 .pa-sec { display: flex; align-items: center; gap: 8px; margin: 0.2rem 0 0.15rem 0; }
@@ -1210,81 +1209,180 @@ SHORT_STEP_LABELS = {
 }
 
 
-def build_core_findings(rdata, model_tbl, corr, fit_info=None):
-    """研究概览顶部的自动文字结论：时间差异 / 空间格局 / 差异因素线索 / 最突出两省对比。"""
-    panel = rdata["panel"]
-    ys = rdata["year_stats"].sort_values("year")
-    ps = rdata["province_summary"]
-    lr = rdata["latest_rank"]
-    bs = rdata["block_stats"]
-    fy, ly = int(rdata["first_year"]), int(rdata["latest_year"])
-    lines = []
-    # 1) 时间差异
-    if len(ys):
-        first, last = ys.iloc[0], ys.iloc[-1]
-        delta = float(last["mean"]) - float(first["mean"])
-        direction = "上升" if delta > 0 else ("下降" if delta < 0 else "基本持平")
-        pct = f"{delta / float(first['mean']) * 100:+.0f}%" if float(first["mean"]) > 0 else "—"
-        peak = ys.loc[ys["mean"].idxmax()]
-        lines.append(
-            f"- **时间差异**：{fy}—{ly} 年各省均值从 {_d2(first['mean'])} 变为 {_d2(last['mean'])}"
-            f"（{direction}，变化 {delta:+.2f}，{pct}）；峰值年均值出现在 {int(peak['year'])} 年（{_d2(peak['mean'])}）。"
-            f"零命中省份由 {int(first['zero_count'])} 个变为 {int(last['zero_count'])} 个。")
-    # 2) 空间格局
-    if lr is not None and len(lr):
-        t, bt = lr.iloc[0], lr.iloc[-1]
-        top3 = "、".join(f"{r['region']}（{_d2(r['topic_per_10k'])}）" for _, r in lr.head(3).iterrows())
-        bot3 = "、".join(f"{r['region']}（{_d2(r['topic_per_10k'])}）"
-                         for _, r in lr.tail(3).sort_values("topic_per_10k").iterrows())
-        ratio = ""
-        if float(bt["topic_per_10k"]) > 0:
-            ratio = f"，最高约为最低的 {float(t['topic_per_10k']) / float(bt['topic_per_10k']):.1f} 倍"
-        space = f"- **空间格局（{ly} 年）**：领先地区为 {top3}；靠后地区为 {bot3}{ratio}。"
-        if bs is not None and len(bs):
-            bl = bs[(bs["year"] == ly) & (bs["区域板块"].isin(["东部", "中部", "西部", "东北"]))].sort_values("mean", ascending=False)
-            if len(bl) >= 2:
-                space += (f" 四大板块中 {bl.iloc[0]['区域板块']} 均值最高（{_d2(bl.iloc[0]['mean'])}），"
-                          f"{bl.iloc[-1]['区域板块']} 最低（{_d2(bl.iloc[-1]['mean'])}）。")
-        lines.append(space)
-    # 3) 差异因素线索
-    factor_line = "- **差异因素线索**："
-    if (model_tbl is None or not len(model_tbl)) and (corr is None or not len(corr)):
-        factor_line += "尚未导入外部数据或未运行关联分析；可在“外部与关联”页补充人均 GDP、研发强度等变量后查看相关与回归线索。"
+def _factor_clues(model_tbl, corr):
+    """从相关/回归结果中提取简短的原因线索（仅统计关联）。"""
+    parts = []
+    if corr is not None and len(corr):
+        for _, r in corr.iterrows():
+            if pd.notna(r.get("median_r")):
+                rr = float(r["median_r"])
+                if abs(rr) >= 0.3:
+                    parts.append(f"{var_cn(r['variable'])}{'正' if rr > 0 else '负'}相关（中位 r={rr:+.2f}）")
+    if model_tbl is not None and len(model_tbl):
+        terms = model_tbl[
+            ~model_tbl["term"].astype(str).str.startswith("C(") & (model_tbl["term"] != "Intercept")
+        ].copy()
+        terms["p_value"] = pd.to_numeric(terms["p_value"], errors="coerce")
+        terms["coef"] = pd.to_numeric(terms["coef"], errors="coerce")
+        sig = terms[terms["p_value"] < 0.05]
+        for _, r in sig.iterrows():
+            parts.append(f"{var_cn(r['term'])}（回归系数 {float(r['coef']):+.2f}，p={float(r['p_value']):.3f}）")
+    return parts
+
+
+def time_trend_reason(year_stats, corr=None, model_tbl=None):
+    ys = year_stats.sort_values("year")
+    first, last = ys.iloc[0], ys.iloc[-1]
+    delta = float(last["mean"]) - float(first["mean"])
+    if delta > 0.05:
+        why = "均值上升通常与议题在中央议程中升温、地方对标跟进有关"
+    elif delta < -0.05:
+        why = "均值回落可能反映议题热度从高位回归或报告表述口径变化"
     else:
-        seg = []
-        if corr is not None and len(corr):
-            items = [f"{var_cn(r['variable'])}（中位 r={float(r['median_r']):+.2f}）"
-                     for _, r in corr.iterrows() if pd.notna(r.get("median_r"))]
-            if items:
-                seg.append("分年度相关：" + "、".join(items[:4]))
-        if model_tbl is not None and len(model_tbl):
-            terms = model_tbl[
-                ~model_tbl["term"].astype(str).str.startswith("C(") & (model_tbl["term"] != "Intercept")
-            ].copy()
-            terms["p_value"] = pd.to_numeric(terms["p_value"], errors="coerce")
-            terms["coef"] = pd.to_numeric(terms["coef"], errors="coerce")
-            sig = terms[terms["p_value"] < 0.05]
-            if len(sig):
-                seg.append("双向固定效应回归中，" + "、".join(
-                    f"{var_cn(r['term'])}（系数 {float(r['coef']):+.2f}，p={float(r['p_value']):.3f}）"
-                    for _, r in sig.iterrows()) + " 与密度显著相关（p<0.05）")
-            elif len(terms):
-                seg.append("双向固定效应回归中，所选外部变量均不显著（p≥0.05）")
-        factor_line += "；".join(seg) + "。以上仅为统计关联线索，不代表因果。"
-    lines.append(factor_line)
-    # 4) 最突出对比
-    if lr is not None and len(lr) >= 2:
-        a, b = lr.iloc[0], lr.iloc[-1]
-        pair = reporting.pair_summary(rdata, a["region"], b["region"])
-        pa, pb = pair.get("a") or {}, pair.get("b") or {}
-        fma, fmb = pa.get("first_mention"), pb.get("first_mention")
-        fm_txt = ""
-        if fma or fmb:
-            fm_txt = f"首次提及：{a['region']} {fma if fma else '—'} 年、{b['region']} {fmb if fmb else '—'} 年；"
-        gap = float(a["topic_per_10k"]) - float(b["topic_per_10k"])
-        lines.append(f"- **最突出对比**：{a['region']} vs {b['region']}（{ly} 年密度差 {gap:.2f}；"
-                     f"{fm_txt}形成过程与外部条件对比见下方“两省对比”，也可任选两省查看）。")
-    return "\n".join(lines)
+        why = "均值总体平稳，说明议题在报告中的相对位置没有明显变化"
+    clues = _factor_clues(model_tbl, corr)
+    if clues:
+        tail = "与已纳入外部变量的关系：" + "；".join(clues[:3]) + "（仅统计关联线索，不代表因果）。"
+    else:
+        tail = "若需检验原因，可在“外部与关联”中纳入人均 GDP、研发强度等变量做相关与回归；在此之前只能视为待检验的推测。"
+    return f"- **可能原因**：{why}；{tail}"
+
+
+def time_dispersion_reason(year_stats):
+    ys = year_stats.sort_values("year")
+    f, l = ys.iloc[0], ys.iloc[-1]
+    iqr_f = float(f.get("q75", 0) - f.get("q25", 0)) if pd.notna(f.get("q75")) else 0.0
+    iqr_l = float(l.get("q75", 0) - l.get("q25", 0)) if pd.notna(l.get("q75")) else 0.0
+    if iqr_f > 0 and iqr_l > iqr_f * 1.15:
+        spread = "省际分布呈扩大态势"
+    elif iqr_f > 0 and iqr_l < iqr_f * 0.85:
+        spread = "省际差距有所收敛"
+    else:
+        spread = "省际差距总体稳定"
+    return ("- **可能原因**：" + spread + "。分化通常与地区经济财政基础、产业与创新禀赋、试点身份以及政策学习扩散的快慢有关；"
+            "应结合“差异因素”与案例材料判断，不能仅凭箱线图下因果结论。")
+
+
+def change_reason(prov_summary):
+    if prov_summary is None or not len(prov_summary):
+        return ""
+    ps = prov_summary.sort_values("变化量", ascending=False)
+    top, bottom = ps.iloc[0], ps.iloc[-1]
+    return (f"- **可能原因**：{top['地区']}增幅最大（{float(top['变化量']):+.2f}），{bottom['地区']}变化最小"
+            f"（{float(bottom['变化量']):+.2f}）。增幅差异可能来自产业与创新资源基础、政策试点身份、"
+            "此前议题积累以及邻近省份的竞争压力；变化量只是首尾两年之差，不能当作趋势检验或因果证据。")
+
+
+def space_rank_reason(panel, year, main_vars, corr=None, model_tbl=None):
+    ly = panel[panel["year"] == year].sort_values("topic_per_10k", ascending=False)
+    if len(ly) < 4 or not main_vars:
+        clue = "；".join(_factor_clues(model_tbl, corr)[:2])
+        base = "领先与靠后地区通常对应经济财政资源、产业基础、创新投入、试点身份与邻近竞争等差异"
+        tail = ("；已纳入的外部变量中，" + clue + "（统计关联线索）") if clue else "；可在“外部与关联”导入外部数据后检验这些条件"
+        return f"- **可能原因**：{base}{tail}。以上为待检验解释，不代表因果。"
+    top, bot = ly.head(3), ly.tail(3)
+    bits = []
+    for v in main_vars[:2]:
+        if v in ly.columns:
+            tv = pd.to_numeric(top[v], errors="coerce").mean()
+            bv = pd.to_numeric(bot[v], errors="coerce").mean()
+            if pd.notna(tv) and pd.notna(bv):
+                cmp = "领先三省更高" if tv > bv else ("领先三省更低" if tv < bv else "两者相当")
+                bits.append(f"{var_cn(v)}均值领先三省 {fmt_num(tv)} vs 靠后三省 {fmt_num(bv)}（{cmp}）")
+    if not bits:
+        return ("- **可能原因**：暂无可比的外部条件数据；领先与靠后地区通常对应经济财政资源、产业基础、"
+                "创新投入与试点布局差异，可在“外部与关联”导入数据后检验（待检验）。")
+    return ("- **可能原因（同向线索）**：" + "；".join(bits) + "。资源与创新条件更好的地区通常更有能力把议题纳入议程并配套资源，"
+            "但这是统计上的同向线索，不是因果结论；还需考虑试点身份、领导偏好与上级部署等未纳入因素。")
+
+
+def space_block_reason(block_stats, year):
+    if block_stats is None or not len(block_stats):
+        return ""
+    bl = block_stats[(block_stats["year"] == year) & block_stats["区域板块"].isin(["东部", "中部", "西部", "东北"])] \
+        .sort_values("mean", ascending=False)
+    if len(bl) < 2:
+        return ""
+    return (f"- **可能原因**：{bl.iloc[0]['区域板块']}整体领先、{bl.iloc[-1]['区域板块']}相对靠后，通常与区域经济发展水平、"
+            "产业与创新资源分布以及国家级试点布局有关；但板块内部差异可能很大，不宜以板块一概而论（待检验）。")
+
+
+def space_heat_reason(panel):
+    means = panel.groupby("region")["topic_per_10k"].mean().sort_values(ascending=False)
+    top_txt = "、".join(str(x) for x in means.head(3).index)
+    bot_txt = "、".join(str(x) for x in means.tail(2).index)
+    return (f"- **可能原因**：多年均值靠前的 {top_txt} 在多数年份保持较高关注，显示注意力具有连续性（政策惯性与既有产业基础）；"
+            f"{bot_txt} 长期偏低，可能受资源条件与起步较晚影响。颜色深浅仅表示密度相对高低，不等于政策绩效。")
+
+
+def scatter_reason(panel, year, var):
+    sub = panel[panel["year"] == year][[var, "topic_per_10k"]].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < 3 or sub[var].nunique() < 2 or sub["topic_per_10k"].nunique() < 2:
+        return ""
+    r = float(sub[var].corr(sub["topic_per_10k"]))
+    if r > 0.1:
+        dirn, phrase = "正相关", "条件更高的省区注意力也更高"
+    elif r < -0.1:
+        dirn, phrase = "负相关", "条件更高的省区注意力反而更低"
+    else:
+        dirn, phrase = "接近零相关", "两者没有明显同向关系"
+    return (f"- **可能原因线索**：{year} 年{var_cn(var)}与密度的皮尔逊相关 r={r:+.2f}（{dirn}，n={len(sub)}），"
+            f"即{phrase}。图上趋势线只是同年横截面拟合：相关不等于因果，仍需控制地区与年份差异并结合案例判断。")
+
+
+def pair_trend_reason(pair):
+    a, b = pair.get("province_a", ""), pair.get("province_b", "")
+    la, lb = pair.get("a") or {}, pair.get("b") or {}
+    fma, fmb = la.get("first_mention"), lb.get("first_mention")
+    seg = []
+    if fma and fmb and fma != fmb:
+        early, late = (a, b) if fma < fmb else (b, a)
+        seg.append(f"{early} 比 {late} 早 {abs(int(fma) - int(fmb))} 年首次提及关键词")
+    elif fma or fmb:
+        only, yr = (a, fma) if fma else (b, fmb)
+        seg.append(f"仅 {only} 在 {yr} 年及以后出现命中，另一省尚未进入议程")
+    if not seg:
+        return ""
+    return ("- **可能原因**：" + seg[0] + "；起步早晚与两省资源条件、产业基础、试点身份及邻近示范压力有关，"
+            "起步更早的省份通常有更多时间把表述转化为具体项目，但需结合外部因素趋势与原文证据进一步核实（待检验）。")
+
+
+def pair_scatter_reason(panel, latest_year, var, a, b):
+    if not var or var not in panel.columns:
+        return ""
+    ly = panel[panel["year"] == latest_year].copy()
+    ly["_v"] = pd.to_numeric(ly[var], errors="coerce")
+    ly = ly.dropna(subset=["_v"])
+    if not len(ly) or ly["_v"].nunique() < 2:
+        return ""
+    ly["_rank"] = ly["_v"].rank(ascending=False, method="min").astype(int)
+    n = len(ly)
+    seg = []
+    for prov in (a, b):
+        row = ly[ly["region"] == prov]
+        if len(row):
+            seg.append(f"{prov} 的{var_cn(var)}为 {fmt_num(row.iloc[0]['_v'])}"
+                       f"（全国第 {int(row.iloc[0]['_rank'])}/{n}）")
+    if not seg:
+        return ""
+    return ("- **可能原因线索**：" + "，".join(seg) + "。散点展示的是同年横截面关系：若资源条件更高的一方注意力也更高，"
+            "可作为方向一致的候选解释；但点位离散、样本有限且未控制其他因素，不能据此认定因果。")
+
+
+def pair_factor_trend_reason(panel, var, a, b, first_year, latest_year):
+    if not var or var not in panel.columns:
+        return ""
+    def _ends(prov):
+        g = panel[panel["region"] == prov].sort_values("year")
+        s = pd.to_numeric(g[var], errors="coerce").dropna()
+        return (float(s.iloc[0]), float(s.iloc[-1])) if len(s) >= 2 else (None, None)
+    a0, a1 = _ends(a)
+    b0, b1 = _ends(b)
+    if None in (a0, a1, b0, b1):
+        return ""
+    return (f"- **可能原因线索**：{first_year}—{latest_year} 年{a}的{var_cn(var)}从 {fmt_num(a0)} 变为 {fmt_num(a1)}，"
+            f"{b}从 {fmt_num(b0)} 变为 {fmt_num(b1)}。两省资源条件的差距若与其注意力差距同向，可作为候选解释；"
+            "但资源变化与注意力变化谁先谁后，需另行检验。")
 
 
 def _goto_callback(page_key, page):
@@ -1375,37 +1473,7 @@ def render_workspace():
             preferred = [v for v in ["gdp_per_capita", "rd_intensity", "fiscal_per_capita"] if v in ext_vars]
             main_vars = preferred if preferred else ext_vars[:4]
 
-            # ---------- 一屏摘要：关键数字磁贴 ----------
-            ys_last = year_stats.sort_values("year").iloc[-1] if len(year_stats) else None
-            lr = rdata["latest_rank"]
-            top_row = lr.iloc[0] if lr is not None and len(lr) else None
-            bot_row = lr.iloc[-1] if lr is not None and len(lr) else None
-            k1, k2, k3, k4 = st.columns(4)
-            if ys_last is not None:
-                k1.metric(f"{int(ys_last['year'])} 年均值（每万字）", _d2(ys_last["mean"]),
-                          help="该年各省每万字密度的算术平均；密度 = 关键词命中次数 ÷ 有效正文字数 × 10000")
-            if top_row is not None:
-                k2.metric(f"最高省份｜{top_row['region']}", _d2(top_row["topic_per_10k"]),
-                          help=f"{latest_year} 年每万字密度最高")
-            if bot_row is not None:
-                k3.metric(f"最低省份｜{bot_row['region']}", _d2(bot_row["topic_per_10k"]),
-                          help=f"{latest_year} 年每万字密度最低；0 表示未命中任何关键词")
-            if prov_summary is not None and len(prov_summary):
-                ch = prov_summary.sort_values("变化量", ascending=False).iloc[0]
-                k4.metric(f"变化最大｜{ch['地区']}", f"{float(ch['变化量']):+.2f}",
-                          help=f"{first_year} → {latest_year} 年密度变化（每万字）")
-            zero_now = int(ys_last["zero_count"]) if ys_last is not None else 0
-            st.caption(f"数据范围：{panel['region'].nunique()} 个地区，{first_year}—{latest_year} 年；"
-                       f"{latest_year} 年零命中省份 {zero_now} 个。以下各节按年份分开比较。")
-            # ---------- 核心发现（自动生成的文字结论） ----------
-            render_result_card(build_core_findings(rdata, model_tbl, corr, fit_info),
-                               "result_card_core", "核心发现（自动生成）")
-            if lr is not None and len(lr) >= 2:
-                top_reg, bot_reg = lr.iloc[0]["region"], lr.iloc[-1]["region"]
-                if st.button(f"查看「{top_reg}」vs「{bot_reg}」两省对比 →", key=f"btn_pair_default_{project_key}"):
-                    st.session_state[f"result_section_{project_key}"] = "两省对比"
-                    st.rerun()
-
+            st.caption(f"数据范围：{panel['region'].nunique()} 个地区，{first_year}—{latest_year} 年。以下各节按年份分开比较。")
             sections = ["时间差异", "空间格局", "差异因素", "两省对比"]
             sec = st.segmented_control("报告分区", sections, default=sections[0],
                                        key=f"result_section_{project_key}")
@@ -1414,15 +1482,13 @@ def render_workspace():
             if sec not in sections:
                 sec = sections[0]
 
-            # ---------- 时间差异（年度趋势 + 各省首尾变化） ----------
+            # ---------- 时间差异：每张图下方给出原因简析 ----------
             if sec == sections[0]:
                 st.subheader("时间差异")
                 st.caption("看各年整体变化、每年省份差距，以及各省从起始年到最新年的变化幅度。")
                 view1 = st.segmented_control("图表视图", ["年度趋势线", "年度分布箱线图", "各省首尾变化"],
                                              default="年度趋势线", key=f"trend_view_{project_key}")
                 if view1 == "各省首尾变化":
-                    render_result_card(change_conclusion(prov_summary, first_year, latest_year),
-                                       "result_card_change", "本节结论")
                     if prov_summary is not None and len(prov_summary):
                         ps_sorted = prov_summary.sort_values("变化量", ascending=True).copy()
                         ps_sorted["_简称"] = ps_sorted["地区"].map(_short_region)
@@ -1431,17 +1497,19 @@ def render_workspace():
                                             title=f"各省首尾年份变化（{first_year} → {latest_year} 年）")
                         show_plot(fig_change, f"plot_change_{project_key}",
                                   height=max(460, 22 * len(ps_sorted) + 150))
-                        with st.expander("查看分省汇总表（起始年、最新年、最高年、首次提及年）"):
-                            st.dataframe(prov_summary, width="stretch", hide_index=True)
+                    note = (change_conclusion(prov_summary, first_year, latest_year) or "") + "\n" + change_reason(prov_summary)
+                    render_result_card(note.strip(), "result_card_change", "原因简析")
+                    with st.expander("查看分省汇总表（起始年、最新年、最高年、首次提及年）"):
+                        st.dataframe(prov_summary, width="stretch", hide_index=True)
                 elif view1 == "年度分布箱线图":
-                    render_result_card(overall_conclusion(year_stats), "result_card_overall", "本节结论")
                     fig_box = px.box(panel, x="year", y="topic_per_10k", points="outliers",
                                      labels={"year": "年份", "topic_per_10k": "每万字密度"},
                                      title="各年度省份分布（箱线图）")
                     fig_box.update_xaxes(tickmode="array", tickvals=sorted(panel["year"].unique().tolist()))
                     show_plot(fig_box, f"plot_box_{project_key}", height=400)
+                    note = (overall_conclusion(year_stats) or "") + "\n" + time_dispersion_reason(year_stats)
+                    render_result_card(note.strip(), "result_card_overall", "原因简析")
                 else:
-                    render_result_card(overall_conclusion(year_stats), "result_card_overall", "本节结论")
                     fig = px.line(year_stats, x="year", y=["mean", "median"], markers=True,
                                   labels={"year": "年份", "value": "每万字密度", "variable": "指标"},
                                   title="各年度均值与中位数")
@@ -1450,6 +1518,8 @@ def render_workspace():
                     fig.update_traces(line=dict(width=2.4), marker=dict(size=6))
                     fig.update_layout(legend_title_text="")
                     show_plot(fig, f"plot_trend_{project_key}", height=400)
+                    note = (overall_conclusion(year_stats) or "") + "\n" + time_trend_reason(year_stats, corr, model_tbl)
+                    render_result_card(note.strip(), "result_card_overall", "原因简析")
                     with st.expander("查看年度统计表"):
                         ys_show = year_stats.rename(columns={
                             "year": "年份", "n_regions": "省份数", "mean": "均值", "median": "中位数",
@@ -1457,13 +1527,12 @@ def render_workspace():
                             "zero_count": "零命中省份数"})
                         st.dataframe(ys_show, width="stretch", hide_index=True)
 
-            # ---------- 空间格局 ----------
+            # ---------- 空间格局：强/弱地区与原因在每张图下方 ----------
             elif sec == sections[1]:
                 st.subheader("空间格局")
                 st.caption("选一个年份，比较同年各省和东部/中部/西部/东北的差别；只看同年内排名，不跨年合并。")
                 years = sorted(panel["year"].unique().tolist(), reverse=True)
                 y_sel = st.selectbox("选择年份", years, key=f"res_year_{project_key}")
-                render_result_card(year_region_conclusion(panel, y_sel), "result_card_region", "本节结论")
                 sub = panel[panel["year"] == y_sel].sort_values("topic_per_10k", ascending=True)
                 view2 = st.segmented_control("图表视图", ["省份排序", "四大区域趋势", "省×年热力图"],
                                              default="省份排序", key=f"region_view_{project_key}")
@@ -1479,6 +1548,7 @@ def render_workspace():
                             show_plot(fig_block, f"plot_block_{project_key}", height=400)
                     else:
                         st.info("没有可用的区域分组数据。")
+                    render_result_card(space_block_reason(block_stats, y_sel), "result_card_block", "原因简析")
                 elif view2 == "省×年热力图":
                     heat = panel.pivot_table(index="region", columns="year", values="topic_per_10k", aggfunc="first")
                     heat = heat.reindex(panel.groupby("region")["topic_per_10k"].mean().sort_values(ascending=False).index)
@@ -1494,6 +1564,7 @@ def render_workspace():
                         coloraxis_colorbar=dict(thickness=12, len=0.78, tickfont=dict(size=10),
                                                 title=dict(text="密度", side="top")))
                     show_plot(fig_heat, f"plot_heat_{project_key}")
+                    render_result_card(space_heat_reason(panel), "result_card_heat", "原因简析")
                 else:
                     sub_plot = sub.copy()
                     sub_plot["_简称"] = sub_plot["region"].map(_short_region)
@@ -1503,6 +1574,8 @@ def render_workspace():
                     fig_rank.update_yaxes(automargin=True, tickfont=dict(size=11))
                     show_plot(fig_rank, f"plot_rank_{project_key}_{y_sel}",
                               height=max(460, 22 * len(sub) + 150))
+                    note = (year_region_conclusion(panel, y_sel) or "") + "\n" + space_rank_reason(panel, y_sel, main_vars, corr, model_tbl)
+                    render_result_card(note.strip(), "result_card_region", "原因简析")
                 with st.expander(f"查看 {y_sel} 年全部地区数据"):
                     show = sub.sort_values("topic_per_10k", ascending=False).reset_index(drop=True)
                     show.insert(0, "排名", range(1, len(show) + 1))
@@ -1526,9 +1599,6 @@ def render_workspace():
                 if not ext_vars:
                     st.info("尚未导入外部数据。请到“外部与关联”页上传 GDP、财政、研发等表格并完成融合和分析。")
                 else:
-                    render_result_card(factor_brief(model_tbl, corr, fit_info), "result_card_factors", "本节结论")
-                    with st.expander("查看详细解读（相关性、回归设定、机制说明与因果边界）"):
-                        st.markdown(factor_conclusion(model_tbl, corr, topic_name=topic_name, fit_info=fit_info))
                     view4 = st.segmented_control("图表视图", ["相关程度", "变量散点图"],
                                                  default="相关程度", key=f"factor_view_{project_key}")
                     if view4 == "变量散点图":
@@ -1543,6 +1613,10 @@ def render_workspace():
                                                 labels={f_var: var_cn(f_var), "topic_per_10k": "每万字密度"},
                                                 title=f"{f_year} 年：{var_cn(f_var)} 与重视程度（同年内散点）")
                             show_plot(fig_sc, f"plot_factor_scatter_{project_key}", height=440)
+                            note = scatter_reason(panel, f_year, f_var) or "- 该年样本不足，暂无法给出图下解读。"
+                        else:
+                            note = "- 该年没有可用的外部变量观测。"
+                        render_result_card(note, "result_card_factor_scatter", "原因简析")
                     else:
                         if corr is not None and len(corr):
                             c_plot = corr.dropna(subset=["median_r"]).copy()
@@ -1553,8 +1627,13 @@ def render_workspace():
                                                   labels={"median_r": "各年相关系数中位数 r", "因素": "外部因素"},
                                                   title="各外部因素与密度的相关程度（分年度计算后取中位数）")
                                 fig_corr.add_vline(x=0, line_dash="dash", line_color="#94a3b8")
+                                fig_corr.update_yaxes(automargin=True)
                                 show_plot(fig_corr, f"plot_corr_bar_{project_key}",
-                                          height=min(460, max(300, 28 * len(c_plot) + 100)))
+                                          height=max(320, 34 * len(c_plot) + 150))
+                        render_result_card(factor_brief(model_tbl, corr, fit_info),
+                                           "result_card_factors", "原因简析")
+                    with st.expander("查看详细解读（相关性、回归设定、机制说明与因果边界）"):
+                        st.markdown(factor_conclusion(model_tbl, corr, topic_name=topic_name, fit_info=fit_info))
                     if corr is not None and len(corr):
                         with st.expander("查看分年度相关表（每年单独计算，不跨年合并）"):
                             c_show = corr.copy()
@@ -1572,7 +1651,7 @@ def render_workspace():
                             m_show["term"] = m_show["term"].map(var_cn)
                             st.dataframe(m_show.rename(columns=COLUMN_CN), width="stretch", hide_index=True)
 
-            # ---------- 两省对比 ----------
+            # ---------- 两省对比：图表下方给原因线索 ----------
             else:
                 st.subheader("两省对比")
                 st.caption("选两个省份，对比密度走势、外部条件、统计证据与原文依据（默认选中最新年最高与最低省份）。")
@@ -1607,10 +1686,6 @@ def render_workspace():
                                     x3.metric("期间均值", _d2(dd["mean"]))
                                     fm_txt = f"{dd['first_mention']} 年" if dd.get("first_mention") else "未提及"
                                     st.caption(f"首次提及：{fm_txt}")
-                    render_result_card(pair_brief(pair), "result_card_pair", "本节结论")
-                    with st.expander("查看完整对比解读（形成过程、外部条件、统计证据、机制与原文依据）"):
-                        st.markdown(pair_conclusion(pair, rdata, model_tbl, main_vars, corr_df=corr,
-                                                    evidence=evidence, topic_name=topic_name))
                     views = ["两省趋势", "全国散点位置"] + (["外部因素趋势"] if main_vars else [])
                     view5 = st.segmented_control("图表视图", views, default="两省趋势",
                                                  key=f"pair_view_{project_key}")
@@ -1622,6 +1697,7 @@ def render_workspace():
                                             labels={pair_factor: var_cn(pair_factor), "topic_per_10k": "每万字密度", "分组": ""},
                                             title=f"{latest_year} 年全部省份分布：标出 {a} 与 {b}")
                         show_plot(fig_ps, f"plot_pair_scatter_{project_key}", height=440)
+                        note = (pair_scatter_reason(panel, latest_year, pair_factor, a, b) or "") + "\n" + pair_brief(pair)
                     elif view5 == "外部因素趋势" and main_vars:
                         ft = build_trend_frame(panel, [a, b], var=pair_factor)
                         fig_ft = px.line(ft, x="年份", y="数值", color="系列", markers=True,
@@ -1631,6 +1707,8 @@ def render_workspace():
                                             tickvals=sorted(ft["年份"].unique().tolist()))
                         fig_ft.update_traces(line=dict(width=2.2), marker=dict(size=5))
                         show_plot(fig_ft, f"plot_pair_factor_{project_key}", height=400)
+                        note = (pair_factor_trend_reason(panel, pair_factor, a, b, first_year, latest_year)
+                                or "") + "\n" + pair_brief(pair)
                     else:
                         trend_df = build_trend_frame(panel, [a, b])
                         fig_pt = px.line(trend_df, x="年份", y="数值", color="系列", markers=True,
@@ -1640,6 +1718,11 @@ def render_workspace():
                                             tickvals=sorted(trend_df["年份"].unique().tolist()))
                         fig_pt.update_traces(line=dict(width=2.2), marker=dict(size=5))
                         show_plot(fig_pt, f"plot_pair_trend_{project_key}", height=400)
+                        note = pair_brief(pair) + "\n" + pair_trend_reason(pair)
+                    render_result_card(note.strip(), "result_card_pair", "原因简析")
+                    with st.expander("查看完整对比解读（形成过程、外部条件、统计证据、机制与原文依据）"):
+                        st.markdown(pair_conclusion(pair, rdata, model_tbl, main_vars, corr_df=corr,
+                                                    evidence=evidence, topic_name=topic_name))
                     if main_vars:
                         with st.expander(f"查看 {latest_year} 年两省外部条件对比表"):
                             ly = panel[panel["year"] == latest_year]
